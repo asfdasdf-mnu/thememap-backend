@@ -13,6 +13,12 @@ const featured = [
 const pilotCodes = new Set(['005930', '000660'])
 type Candle = { open: number; high: number; low: number; close: number; volume: number; timestamp?: string }
 type MinuteSeries = { status: 'disabled' | 'empty' | 'ready'; candles: Candle[]; fetched_at: string | null }
+type FeaturedQuote = {
+  code: string
+  status: 'ready' | 'stale' | 'unavailable'
+  quote: { price: number; change_pct: number; fetched_at: string } | null
+}
+type FeaturedQuotes = { status: 'disabled' | 'ready'; items: FeaturedQuote[] }
 const marketTime = new Intl.DateTimeFormat('ko-KR', {
   timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
 })
@@ -30,18 +36,18 @@ function withinRegularHours() {
   return day >= 1 && day <= 5 && minute >= 9 * 60 && minute < 15 * 60 + 30
 }
 
-function useMinuteSeries(code: string) {
+function useMarketQuery<T extends {status: 'disabled' | 'empty' | 'ready'}>(path: string, interval: number) {
   const [revision, setRevision] = useState(0)
-  const [result, setResult] = useState<{code: string; data?: MinuteSeries; error?: boolean; loading?: boolean}>()
-  const lastResponse = useRef<{code: string; data: MinuteSeries} | undefined>(undefined)
+  const [result, setResult] = useState<{path: string; data?: T; error?: boolean; loading?: boolean}>()
+  const lastResponse = useRef<{path: string; data: T} | undefined>(undefined)
 
   useEffect(() => {
-    if (!code) return
+    if (!path) return
     const controller = new AbortController()
     let timer: number | undefined
     let pending = false
-    let lastData = lastResponse.current?.code === code ? lastResponse.current.data : undefined
-    let delay = 5000
+    let lastData = lastResponse.current?.path === path ? lastResponse.current.data : undefined
+    let delay = interval
 
     function plan() {
       window.clearTimeout(timer)
@@ -56,18 +62,18 @@ function useMinuteSeries(code: string) {
     async function load() {
       if (pending || controller.signal.aborted) return
       pending = true
-      setResult(previous => ({code, loading:true, data:previous?.code === code ? previous.data : undefined}))
+      setResult(previous => ({path, loading:true, data:previous?.path === path ? previous.data : undefined}))
       try {
-        lastData = await request<MinuteSeries>('/api/market/' + code + '/minutes', {signal:controller.signal})
-        delay = lastData.status === 'empty' ? 60000 : 5000
+        lastData = await request<T>(path, {signal:controller.signal})
+        delay = lastData.status === 'empty' ? 60000 : interval
         if (!controller.signal.aborted) {
-          lastResponse.current = {code, data:lastData}
-          setResult({code, data:lastData})
+          lastResponse.current = {path, data:lastData}
+          setResult({path, data:lastData})
         }
       } catch {
         delay = 30000
         if (!controller.signal.aborted) setResult(previous => ({
-          code, error:true, data:previous?.code === code ? previous.data : undefined,
+          path, error:true, data:previous?.path === path ? previous.data : undefined,
         }))
       } finally {
         pending = false
@@ -82,10 +88,10 @@ function useMinuteSeries(code: string) {
       window.clearTimeout(timer)
       document.removeEventListener('visibilitychange', plan)
     }
-  }, [code, revision])
+  }, [path, interval, revision])
 
   return {
-    current: result?.code === code ? result : undefined,
+    current: result?.path === path ? result : undefined,
     refresh: () => setRevision(value => value + 1),
   }
 }
@@ -179,7 +185,10 @@ export function Market() {
   const [query, setQuery] = useState('')
   const [lookup, setLookup] = useState<{query: string; items?: Stock[]; error?: boolean}>({query:''})
   const minuteCode = period === '1분' && pilotCodes.has(selected.code) ? selected.code : ''
-  const { current: currentSeries, refresh } = useMinuteSeries(minuteCode)
+  const minutePath = minuteCode ? '/api/market/' + minuteCode + '/minutes' : ''
+  const { current: currentSeries, refresh } = useMarketQuery<MinuteSeries>(minutePath, 5000)
+  const { current: currentQuotes } = useMarketQuery<FeaturedQuotes>('/api/market/featured/quotes', 15000)
+  const previewQuotes = currentQuotes?.data?.status === 'disabled'
 
   useEffect(() => {
     if (!query) return
@@ -253,16 +262,24 @@ export function Market() {
       </div>
       <aside className="panel market-list">
         <div className="market-heading"><h2>대표 종목</h2><span className="market-tag">국내</span></div>
-        <div className="market-list-label"><span>종목</span>{sample && <span>예시 가격 · 등락률</span>}</div>
+        <div className="market-list-label"><span>종목</span><span>{previewQuotes ? '예시 가격 · 등락률' : '현재가 · 전일 대비'}</span></div>
         {featured.map((stock, index) => {
           const active = stock === selected
+          const item = currentQuotes?.data?.items.find(quote => quote.code === stock.code)
+          const live = item?.quote
           return <button key={stock.code} className="market-stock" aria-pressed={active} onClick={() => choose(stock)}>
             <span className="market-rank">{String(index + 1).padStart(2, '0')}</span>
             <span><strong>{stock.name}</strong><small>{stock.code}</small></span>
-            {sample && <span className="market-stock-price"><strong>{price(stock.base)}</strong><small className={stock.move >= 0 ? 'market-up' : 'market-down'}>{movement(stock.move)}</small></span>}
+            <span className="market-stock-price">{previewQuotes || live ? <>
+              <strong>{price(live?.price ?? stock.base)}</strong>
+              <small className={(live?.change_pct ?? stock.move) >= 0 ? 'market-up' : 'market-down'}>{movement(live?.change_pct ?? stock.move)}</small>
+              {live && <small>{item?.status === 'stale' || currentQuotes?.error ? '이전 조회 ' + marketDate.format(new Date(live.fetched_at)) + ' ' : '조회 '}{fetchTime.format(new Date(live.fetched_at))}</small>}
+            </> : <small>{!pilotCodes.has(stock.code) ? '연동 준비 중' : item || currentQuotes?.error ? '조회 불가' : '조회 중…'}</small>}</span>
           </button>
         })}
-        <p className="market-caption">{sample ? '이 화면의 차트와 가격은 가상 시세입니다.' : '삼성전자·SK하이닉스의 KRX 당일 1분봉을 조회합니다.'}</p>
+        <p className="market-caption">{previewQuotes ? '대표 종목의 가격과 등락률은 가상 시세입니다.'
+          : currentQuotes?.error ? '대표 종목 갱신에 실패했습니다.'
+          : 'KIS 조회 시각은 한국 시간으로 표시합니다.'}</p>
         <a className="market-theme-link" href="#theme-list" onClick={event => {event.preventDefault(); document.getElementById('theme-list')?.scrollIntoView()}}>테마 탐색 <ArrowUpRight size={15}/></a>
       </aside>
     </div>

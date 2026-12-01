@@ -64,7 +64,7 @@ def test_kis_queries_two_symbols_with_cached_token_and_responses(monkeypatch):
     monkeypatch.setattr(market_data, 'datetime', FrozenClock)
     now_seconds = 100
     monkeypatch.setattr(market_data, 'monotonic', lambda: now_seconds)
-    service = market_data.KisMinuteClient('mock-key', 'mock-secret')
+    service = market_data.KisMarketClient('mock-key', 'mock-secret')
     assert service.get_minutes('005930').status == 'ready'
     now_seconds = 104
     assert service.get_minutes('005930').candles[0].close == 72000
@@ -85,7 +85,7 @@ def test_provider_error_is_cached_and_sanitized(monkeypatch):
     real_client = httpx.Client
     monkeypatch.setattr(market_data.httpx, 'Client',
                         lambda **kwargs: real_client(transport=httpx.MockTransport(endpoint), **kwargs))
-    service = market_data.KisMinuteClient('mock-key', 'mock-secret')
+    service = market_data.KisMarketClient('mock-key', 'mock-secret')
     for _ in range(2):
         with pytest.raises(HTTPException) as error:
             service.get_minutes('005930')
@@ -102,6 +102,7 @@ def test_market_pilot_is_disabled_without_keys_and_local_when_configured(monkeyp
     migrate(app.state.engine)
     with TestClient(app) as client:
         assert client.get('/api/market/005930/minutes').json()['status'] == 'disabled'
+        assert client.get('/api/market/featured/quotes').json() == {'status': 'disabled', 'items': []}
         assert client.get('/api/market/035420/minutes').status_code == 422
 
     monkeypatch.setenv('KIS_APP_KEY', 'mock-key')
@@ -110,8 +111,61 @@ def test_market_pilot_is_disabled_without_keys_and_local_when_configured(monkeyp
     def fake_minutes(self, code):
         assert code == '005930'
         return market_data.MinuteSeries(status='empty', candles=[])
-    monkeypatch.setattr(market_data.KisMinuteClient, 'get_minutes', fake_minutes)
+    monkeypatch.setattr(market_data.KisMarketClient, 'get_minutes', fake_minutes)
     with TestClient(app) as client:
         assert client.get('/api/market/005930/minutes').status_code == 403
+        assert client.get('/api/market/featured/quotes').status_code == 403
     with TestClient(app, client=('127.0.0.1', 50000)) as client:
         assert client.get('/api/market/005930/minutes').json()['status'] == 'empty'
+
+
+def test_featured_quotes_cache_failures_independently_and_keep_last_price(monkeypatch, tmp_path):
+    now_seconds = 100
+    price_calls = []
+
+    def endpoint(request):
+        if request.url.path == '/oauth2/tokenP':
+            return httpx.Response(200, json={'access_token': 'fake-token', 'expires_in': 86400})
+        assert request.url.path == market_data.PRICE_PATH
+        assert request.headers['tr_id'] == 'FHKST01010100'
+        assert request.headers['authorization'] == 'Bearer fake-token'
+        assert request.url.params['FID_COND_MRKT_DIV_CODE'] == 'J'
+        code = request.url.params['FID_INPUT_ISCD']
+        price_calls.append(code)
+        if code == '005930' and now_seconds >= 115:
+            return httpx.Response(429)
+        if code == '000660' and now_seconds < 130:
+            return httpx.Response(200, json={'rt_cd': '0', 'output': {'stck_prpr': '0', 'prdy_ctrt': 'nan'}})
+        return httpx.Response(200, json={
+            'rt_cd': '0', 'output': {'stck_prpr': '72000', 'prdy_ctrt': '-1.23'},
+        })
+
+    real_client = httpx.Client
+    monkeypatch.setattr(market_data.httpx, 'Client',
+                        lambda **kwargs: real_client(transport=httpx.MockTransport(endpoint), **kwargs))
+    monkeypatch.setattr(market_data, 'monotonic', lambda: now_seconds)
+    monkeypatch.setenv('KIS_APP_KEY', 'mock-key')
+    monkeypatch.setenv('KIS_APP_SECRET', 'mock-secret')
+    app = create_app(f'sqlite:///{tmp_path / "quotes.db"}')
+    migrate(app.state.engine)
+    route = '/api/market/featured/quotes'
+    with TestClient(app, client=('127.0.0.1', 50000)) as client:
+        first = client.get(route).json()
+        assert first['status'] == 'ready'
+        first_quote, missing = first['items']
+        assert first_quote['status'] == 'ready'
+        assert first_quote['quote']['price'] == 72000
+        assert first_quote['quote']['change_pct'] == -1.23
+        assert missing == {'code': '000660', 'status': 'unavailable', 'quote': None}
+        now_seconds = 114
+        assert client.get(route).json() == first
+        assert price_calls == ['005930', '000660']
+        now_seconds = 115
+        next_prices = client.get(route).json()
+        assert next_prices['items'][0] == {**first_quote, 'status': 'stale'}
+        assert next_prices['items'][1] == missing
+        now_seconds = 130
+        final_prices = client.get(route).json()
+        assert final_prices['items'][0]['status'] == 'stale'
+        assert final_prices['items'][1]['status'] == 'ready'
+        assert price_calls == ['005930', '000660', '005930', '000660']

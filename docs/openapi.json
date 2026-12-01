@@ -344,6 +344,27 @@
         }
       }
     },
+    "/api/market/featured/quotes": {
+      "get": {
+        "tags": [
+          "시세"
+        ],
+        "summary": "Featured Quotes",
+        "operationId": "featured_quotes_api_market_featured_quotes_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeaturedQuotes"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/market/{code}/minutes": {
       "get": {
         "tags": [
@@ -702,6 +723,68 @@
         ],
         "title": "EvidenceWrite"
       },
+      "FeaturedQuote": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "005930",
+              "000660"
+            ],
+            "title": "Code"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "stale",
+              "unavailable"
+            ],
+            "title": "Status"
+          },
+          "quote": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StockQuote"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "status"
+        ],
+        "title": "FeaturedQuote"
+      },
+      "FeaturedQuotes": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "disabled",
+              "ready"
+            ],
+            "title": "Status"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FeaturedQuote"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "items"
+        ],
+        "title": "FeaturedQuotes"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -990,6 +1073,31 @@
           "description"
         ],
         "title": "StockOut"
+      },
+      "StockQuote": {
+        "properties": {
+          "price": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Price"
+          },
+          "change_pct": {
+            "type": "number",
+            "title": "Change Pct"
+          },
+          "fetched_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Fetched At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "price",
+          "change_pct",
+          "fetched_at"
+        ],
+        "title": "StockQuote"
       },
       "StockWrite": {
         "properties": {
