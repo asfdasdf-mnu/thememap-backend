@@ -17,6 +17,24 @@ from .schemas import StockDetail, ThemeList, ThemeStocks
 
 FRONTEND_DIST = FilePath(__file__).resolve().parent.parent / 'frontend' / 'dist'
 
+
+class FrontendFiles(StaticFiles):
+    """Serve browser assets independently of the OS MIME type registry."""
+
+    CONTENT_TYPES = {
+        '.js': 'text/javascript; charset=utf-8',
+        '.mjs': 'text/javascript; charset=utf-8',
+        '.css': 'text/css; charset=utf-8',
+    }
+
+    def file_response(self, full_path, stat_result, scope, status_code=200):
+        response = super().file_response(full_path, stat_result, scope, status_code)
+        content_type = self.CONTENT_TYPES.get(FilePath(full_path).suffix.lower())
+        if content_type and isinstance(response, FileResponse):
+            response.headers['Content-Type'] = content_type
+        return response
+
+
 def create_app(database_url=None):
     engine = make_engine(database_url)
     sessions = session_factory(engine)
@@ -53,7 +71,7 @@ def create_app(database_url=None):
         return FileResponse(FRONTEND_DIST / 'index.html', headers={'Cache-Control': 'no-cache'})
 
     if frontend_ready:
-        app.mount('/explore', StaticFiles(directory=FRONTEND_DIST, html=True), name='frontend')
+        app.mount('/explore', FrontendFiles(directory=FRONTEND_DIST, html=True), name='frontend')
 
     def get_session():
         with sessions() as session:
