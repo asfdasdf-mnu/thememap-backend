@@ -10,6 +10,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from .admin import admin_router
+from .market_data import market_router
 from .migrate import require_current
 from .database import make_engine, session_factory
 from .models import Stock, Theme, ThemeStock
@@ -53,6 +54,7 @@ def create_app(database_url=None):
     app.add_middleware(CORSMiddleware, allow_origins=origins, allow_methods=['GET', 'POST', 'PUT'], allow_headers=['Content-Type', 'X-Admin-Key'])
 
     app.include_router(admin_router(sessions))
+    app.include_router(market_router())
     frontend_ready = (FRONTEND_DIST / 'index.html').is_file()
     @app.get('/explore/', include_in_schema=False, response_model=None)
     def frontend_page():

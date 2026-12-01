@@ -344,6 +344,52 @@
         }
       }
     },
+    "/api/market/{code}/minutes": {
+      "get": {
+        "tags": [
+          "시세"
+        ],
+        "summary": "Minutes",
+        "operationId": "minutes_api_market__code__minutes_get",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "005930",
+                "000660"
+              ],
+              "type": "string",
+              "title": "Code"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MinuteSeries"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "tags": [
@@ -668,6 +714,83 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "MinuteCandle": {
+        "properties": {
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Timestamp"
+          },
+          "open": {
+            "type": "integer",
+            "title": "Open"
+          },
+          "high": {
+            "type": "integer",
+            "title": "High"
+          },
+          "low": {
+            "type": "integer",
+            "title": "Low"
+          },
+          "close": {
+            "type": "integer",
+            "title": "Close"
+          },
+          "volume": {
+            "type": "integer",
+            "title": "Volume"
+          }
+        },
+        "type": "object",
+        "required": [
+          "timestamp",
+          "open",
+          "high",
+          "low",
+          "close",
+          "volume"
+        ],
+        "title": "MinuteCandle"
+      },
+      "MinuteSeries": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "disabled",
+              "empty",
+              "ready"
+            ],
+            "title": "Status"
+          },
+          "candles": {
+            "items": {
+              "$ref": "#/components/schemas/MinuteCandle"
+            },
+            "type": "array",
+            "title": "Candles"
+          },
+          "fetched_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fetched At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "candles"
+        ],
+        "title": "MinuteSeries"
       },
       "RelatedStock": {
         "properties": {

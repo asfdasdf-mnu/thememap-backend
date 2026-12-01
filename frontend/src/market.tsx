@@ -10,6 +10,12 @@ const featured = [
   { code: '005380', name: '현대차', market: 'KOSPI', base: 216500, move: 0.72 },
   { code: '035420', name: 'NAVER', market: 'KOSPI', base: 204000, move: -0.34 },
 ]
+const pilotCodes = new Set(['005930', '000660'])
+type Candle = { open: number; high: number; low: number; close: number; volume: number; timestamp?: string }
+type MinuteSeries = { status: 'disabled' | 'empty' | 'ready'; candles: Candle[]; fetched_at: string | null }
+const marketTime = new Intl.DateTimeFormat('ko-KR', {
+  timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+})
 const periods = ['1분', '5분', '일봉'] as const
 type Period = typeof periods[number]
 type Featured = typeof featured[number]
@@ -17,7 +23,7 @@ const won = new Intl.NumberFormat('ko-KR')
 const movement = (move: number) => (move >= 0 ? '+' : '') + move.toFixed(2) + '%'
 const price = (amount: number) => won.format(Math.round(amount)) + '원'
 
-function makeCandles(stock: Featured, period: Period) {
+function makeCandles(stock: Featured, period: Period): Candle[] {
   const count = 45
   const amplitude = periods.indexOf(period) + 1
   const unit = Math.round(stock.base * .0012 * amplitude)
@@ -33,7 +39,7 @@ function makeCandles(stock: Featured, period: Period) {
   })
 }
 
-function Candles({ stock, period, data }: { stock: Featured; period: Period; data: ReturnType<typeof makeCandles> }) {
+function Candles({ stock, period, data, sample }: { stock: Featured; period: Period; data: Candle[]; sample: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     const canvas = ref.current!
@@ -47,7 +53,8 @@ function Candles({ stock, period, data }: { stock: Featured; period: Period; dat
       ctx.scale(ratio, ratio)
       const left = 6, right = width - 67, top = 12, bottom = height - 69
       const min = Math.min(...data.map(c => c.low))
-      const max = Math.max(...data.map(c => c.high))
+      const max = Math.max(min + 1, ...data.map(c => c.high))
+      const maxVolume = Math.max(1, ...data.map(c => c.volume))
       const y = (value: number) => top + (max - value) * (bottom - top) / (max - min)
       const spacing = (right - left) / data.length
       ctx.font = '11px system-ui'
@@ -64,15 +71,21 @@ function Candles({ stock, period, data }: { stock: Featured; period: Period; dat
         ctx.beginPath(); ctx.moveTo(x, y(c.high)); ctx.lineTo(x, y(c.low)); ctx.stroke()
         ctx.fillRect(x - bar / 2, Math.min(y(c.open), y(c.close)), bar, Math.max(2, Math.abs(y(c.open) - y(c.close))))
         ctx.globalAlpha = .45
-        ctx.fillRect(x - bar / 2, height - 26 - c.volume, bar, c.volume)
+        const volumeHeight = c.volume / maxVolume * 28
+        ctx.fillRect(x - bar / 2, height - 26 - volumeHeight, bar, volumeHeight)
         ctx.globalAlpha = 1
       })
-      const ticks = period === '일봉' ? ['45거래일 전', '30거래일 전', '15거래일 전', '최근'] : period === '5분'
+      const ticks = !sample
+        ? Array.from({length: Math.min(data.length, 4)}, (_, i) => {
+          const count = Math.min(data.length, 4)
+          return marketTime.format(new Date(data[Math.round(i * (data.length - 1) / Math.max(1, count - 1))].timestamp!))
+        })
+        : period === '일봉' ? ['45거래일 전', '30거래일 전', '15거래일 전', '최근'] : period === '5분'
         ? ['09:00','10:15','11:30','12:40'] : ['09:00','09:15','09:30','09:44']
       ctx.fillStyle = '#52655d'
       ticks.forEach((label, i) => {
         if (width >= 350 || i === 0 || i === ticks.length - 1) {
-          ctx.fillText(label, left + (right - left - 54) * i / 3, height - 9)
+          ctx.fillText(label, left + (right - left - 54) * i / Math.max(1, ticks.length - 1), height - 9)
         }
       })
     }
@@ -80,9 +93,9 @@ function Candles({ stock, period, data }: { stock: Featured; period: Period; dat
     const observer = new ResizeObserver(draw)
     observer.observe(canvas)
     return () => observer.disconnect()
-  }, [data, period])
+  }, [data, period, sample])
   const latest = data.at(-1)!
-  return <canvas ref={ref} role="img" aria-label={stock.name + ' ' + period + ' 가상 캔들 차트. 시가 ' + price(latest.open) + ', 종가 ' + price(latest.close)}/>
+  return <canvas ref={ref} role="img" aria-label={stock.name + ' ' + period + (sample ? ' 가상' : ' KIS') + ' 캔들 차트. 시가 ' + price(latest.open) + ', 종가 ' + price(latest.close)}/>
 }
 
 export function Market() {
@@ -91,6 +104,22 @@ export function Market() {
   const [input, setInput] = useState('')
   const [query, setQuery] = useState('')
   const [lookup, setLookup] = useState<{query: string; items?: Stock[]; error?: boolean}>({query:''})
+  const [refresh, setRefresh] = useState(0)
+  const [series, setSeries] = useState<{key: string; data?: MinuteSeries; error?: boolean}>()
+  const minuteCode = period === '1분' && pilotCodes.has(selected.code) ? selected.code : ''
+  const seriesKey = minuteCode + ':' + refresh
+
+  useEffect(() => {
+    if (!minuteCode) return
+    const controller = new AbortController()
+    request<MinuteSeries>('/api/market/' + minuteCode + '/minutes', {signal:controller.signal}).then(data => {
+      if (!controller.signal.aborted) setSeries({key:seriesKey, data})
+    }).catch(() => {
+      if (!controller.signal.aborted) setSeries({key:seriesKey, error:true})
+    })
+    return () => controller.abort()
+  }, [minuteCode, seriesKey])
+
 
   useEffect(() => {
     if (!query) return
@@ -116,8 +145,13 @@ export function Market() {
   const sampleMatches = query ? featured.filter(stock => stock.name.toLowerCase().includes(query.toLowerCase()) || stock.code.includes(query)) : []
   const databaseMatches = lookup.query === query ? lookup.items ?? [] : []
   const results = [...databaseMatches, ...sampleMatches.filter(item => !databaseMatches.some(stock => stock.code === item.code))]
-  const data = useMemo(() => makeCandles(selected, period), [selected, period])
-  const latest = data.at(-1)!
+  const demoCandles = useMemo(() => makeCandles(selected, period), [selected, period])
+  const currentSeries = minuteCode && series?.key === seriesKey ? series : undefined
+  const sample = !minuteCode || currentSeries?.data?.status === 'disabled'
+  const actual = currentSeries?.data
+  const candles = sample ? demoCandles : actual?.candles ?? []
+  const latest = candles.at(-1)
+  const timestamp = latest?.timestamp ? new Date(latest.timestamp) : null
 
   return <section className="market" aria-labelledby="market-title">
     <div className="market-intro">
@@ -144,25 +178,31 @@ export function Market() {
     </div>}
     <div className="market-layout">
       <div className="panel market-chart">
-        <div className="market-heading"><div><span className="market-tag">가상 시세</span><h2>{selected.name}</h2><small>{selected.code} · {selected.market}</small></div><BarChart3 size={21} aria-hidden="true"/></div>
-        <div className="market-price"><strong>{price(latest.close)}</strong><span className={selected.move >= 0 ? 'market-up' : 'market-down'}>{movement(selected.move)}</span></div>
+        <div className="market-heading"><div><span className="market-tag">{sample ? '가상 시세' : 'KIS · 당일 1분봉'}</span><h2>{selected.name}</h2><small>{selected.code} · {selected.market}</small></div><BarChart3 size={21} aria-hidden="true"/></div>
+        {latest && <div className="market-price"><strong>{price(latest.close)}</strong>{sample && <span className={selected.move >= 0 ? 'market-up' : 'market-down'}>{movement(selected.move)}</span>}</div>}
         <div className="market-heading market-controls"><div className="segmented" aria-label="봉 간격">{periods.map(value => <button key={value} className="secondary" aria-pressed={period === value} onClick={() => setPeriod(value)}>{value}</button>)}</div>
+          {!sample && <button type="button" className="secondary" disabled={!currentSeries} onClick={() => setRefresh(value => value + 1)}>시세 다시 조회</button>}
         </div>
-        <Candles stock={selected} period={period} data={data}/>
-        <div className="market-ohlc"><span>시가 <b>{price(latest.open)}</b></span><span>고가 <b>{price(latest.high)}</b></span><span>저가 <b>{price(latest.low)}</b></span><span>종가 <b>{price(latest.close)}</b></span></div>
+        {latest ? <>
+          <Candles stock={selected} period={period} data={candles} sample={sample}/>
+          <div className="market-ohlc"><span>시가 <b>{price(latest.open)}</b></span><span>고가 <b>{price(latest.high)}</b></span><span>저가 <b>{price(latest.low)}</b></span><span>종가 <b>{price(latest.close)}</b></span></div>
+          {timestamp && actual?.fetched_at && <p className="market-caption">마지막 봉 {marketTime.format(timestamp)} · 조회 {marketTime.format(new Date(actual.fetched_at))} (한국 시간)</p>}
+        </> : <p className="market-caption" role={currentSeries?.error ? 'alert' : 'status'}>{currentSeries?.error
+          ? 'KIS 시세를 불러오지 못했습니다. 서버의 인증 설정을 확인한 뒤 다시 조회해 주세요.'
+          : actual?.status === 'empty' ? '오늘 조회된 1분봉이 없습니다.' : '당일 1분봉을 불러오는 중입니다…'}</p>}
       </div>
       <aside className="panel market-list">
         <div className="market-heading"><h2>대표 종목</h2><span className="market-tag">국내</span></div>
-        <div className="market-list-label"><span>종목</span><span>예시 가격 · 등락률</span></div>
+        <div className="market-list-label"><span>종목</span>{sample && <span>예시 가격 · 등락률</span>}</div>
         {featured.map((stock, index) => {
           const active = stock === selected
           return <button key={stock.code} className="market-stock" aria-pressed={active} onClick={() => choose(stock)}>
             <span className="market-rank">{String(index + 1).padStart(2, '0')}</span>
             <span><strong>{stock.name}</strong><small>{stock.code}</small></span>
-            <span className="market-stock-price"><strong>{price(stock.base)}</strong><small className={stock.move >= 0 ? 'market-up' : 'market-down'}>{movement(stock.move)}</small></span>
+            {sample && <span className="market-stock-price"><strong>{price(stock.base)}</strong><small className={stock.move >= 0 ? 'market-up' : 'market-down'}>{movement(stock.move)}</small></span>}
           </button>
         })}
-        <p className="market-caption">차트와 가격은 화면 검토용 예시입니다.</p>
+        <p className="market-caption">{sample ? '이 화면의 차트와 가격은 가상 시세입니다.' : '삼성전자·SK하이닉스의 KRX 당일 1분봉을 조회합니다.'}</p>
         <a className="market-theme-link" href="#theme-list" onClick={event => {event.preventDefault(); document.getElementById('theme-list')?.scrollIntoView()}}>테마 탐색 <ArrowUpRight size={15}/></a>
       </aside>
     </div>

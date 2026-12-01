@@ -1,0 +1,110 @@
+from datetime import datetime
+
+import httpx
+from fastapi.testclient import TestClient
+from fastapi import HTTPException
+import pytest
+
+from app import market_data
+from app.main import create_app
+from app.migrate import migrate
+
+
+def minute(day, time, close='72000'):
+    return {
+        'stck_bsop_date': day, 'stck_cntg_hour': time, 'stck_oprc': '72000',
+        'stck_hgpr': '72100', 'stck_lwpr': '71900', 'stck_prpr': close,
+        'cntg_vol': '42',
+    }
+
+
+def test_minutes_normalize_trade_day_and_order():
+    now = datetime(2026, 12, 1, 10, 5, tzinfo=market_data.KST)
+    bars = market_data.normalize_minutes([
+        minute('20261201', '100100'),
+        minute('20261201', '095900', '71950'),
+        minute('20261201', '095900'),
+        minute('20261130', '153000'),
+        minute('20261201', '110000'),
+        minute('20261201', '095800', '72300'),
+    ], now)
+    assert [bar.timestamp.strftime('%H:%M %z') for bar in bars] == ['09:59 +0900', '10:01 +0900']
+    assert bars[0].close == 71950
+    assert bars[0].volume == 42
+
+
+def test_kis_queries_two_symbols_with_cached_token_and_responses(monkeypatch):
+    now = datetime(2026, 12, 1, 10, 5, tzinfo=market_data.KST)
+    class FrozenClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return now.astimezone(tz)
+
+    calls = []
+    def endpoint(request):
+        calls.append(request.url.path)
+        if request.url.path == '/oauth2/tokenP':
+            return httpx.Response(200, json={'access_token': 'fake-token', 'expires_in': 86400})
+        assert request.url.path == market_data.MINUTE_PATH
+        assert request.headers['authorization'] == 'Bearer fake-token'
+        assert request.headers['tr_id'] == 'FHKST03010200'
+        assert request.url.params['FID_COND_MRKT_DIV_CODE'] == 'J'
+        assert request.url.params['FID_INPUT_HOUR_1'] == '100500'
+        code = request.url.params['FID_INPUT_ISCD']
+        if code == '005930':
+            data = [minute('20261201', '100400')]
+        else:
+            assert code == '000660'
+            data = []
+        return httpx.Response(200, json={'rt_cd': '0', 'output2': data})
+
+    real_client = httpx.Client
+    monkeypatch.setattr(market_data.httpx, 'Client',
+                        lambda **kwargs: real_client(transport=httpx.MockTransport(endpoint), **kwargs))
+    monkeypatch.setattr(market_data, 'datetime', FrozenClock)
+    service = market_data.KisMinuteClient('mock-key', 'mock-secret')
+    assert service.get_minutes('005930').status == 'ready'
+    assert service.get_minutes('005930').candles[0].close == 72000
+    assert service.get_minutes('000660').status == 'empty'
+    assert calls == ['/oauth2/tokenP', market_data.MINUTE_PATH, market_data.MINUTE_PATH]
+
+
+def test_provider_error_is_cached_and_sanitized(monkeypatch):
+    calls = []
+    def endpoint(request):
+        calls.append(request.url.path)
+        return httpx.Response(429, json={'message': 'upstream account detail'})
+
+    real_client = httpx.Client
+    monkeypatch.setattr(market_data.httpx, 'Client',
+                        lambda **kwargs: real_client(transport=httpx.MockTransport(endpoint), **kwargs))
+    service = market_data.KisMinuteClient('mock-key', 'mock-secret')
+    for _ in range(2):
+        with pytest.raises(HTTPException) as error:
+            service.get_minutes('005930')
+        assert error.value.status_code == 502
+        assert error.value.detail == 'KIS minute data unavailable'
+    assert calls == ['/oauth2/tokenP']
+
+
+def test_market_pilot_is_disabled_without_keys_and_local_when_configured(monkeypatch, tmp_path):
+    database = f'sqlite:///{tmp_path / "pilot.db"}'
+    monkeypatch.delenv('KIS_APP_KEY', raising=False)
+    monkeypatch.delenv('KIS_APP_SECRET', raising=False)
+    app = create_app(database)
+    migrate(app.state.engine)
+    with TestClient(app) as client:
+        assert client.get('/api/market/005930/minutes').json()['status'] == 'disabled'
+        assert client.get('/api/market/035420/minutes').status_code == 422
+
+    monkeypatch.setenv('KIS_APP_KEY', 'mock-key')
+    monkeypatch.setenv('KIS_APP_SECRET', 'mock-secret')
+    app = create_app(database)
+    def fake_minutes(self, code):
+        assert code == '005930'
+        return market_data.MinuteSeries(status='empty', candles=[])
+    monkeypatch.setattr(market_data.KisMinuteClient, 'get_minutes', fake_minutes)
+    with TestClient(app) as client:
+        assert client.get('/api/market/005930/minutes').status_code == 403
+    with TestClient(app, client=('127.0.0.1', 50000)) as client:
+        assert client.get('/api/market/005930/minutes').json()['status'] == 'empty'
