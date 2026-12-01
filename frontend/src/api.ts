@@ -1,0 +1,42 @@
+export interface Theme {
+  id: number
+  name: string
+  description: string
+  stock_count: number
+}
+export interface Stock {
+  code: string
+  name: string
+  description: string
+  market: string
+}
+export interface Evidence {
+  reason: string
+  source_title: string
+  source_url: string | null
+  is_sample: boolean
+}
+export type ThemePage = { items: Theme[]; total: number; offset: number; limit: number }
+export type ThemeDetail = { theme: Theme; items: (Stock & Evidence)[] }
+export type StockDetail = Stock & { themes: (Pick<Theme, 'id' | 'name'> & Evidence)[] }
+
+export async function request<T>(path: string, options?: RequestInit): Promise<T> {
+  let response: Response
+  try {
+    response = await fetch(path, options)
+  } catch (error) {
+    if (options?.signal?.aborted) throw error
+    throw new Error('서버에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요.')
+  }
+  if (!response.ok) {
+    const messages: Record<number, string> = {
+      401: '관리자 키가 올바르지 않습니다.',
+      404: '요청한 항목을 찾을 수 없습니다.',
+      409: '이미 등록된 항목이거나 기존 내용과 충돌합니다.',
+      422: '입력한 값의 형식이나 필수 항목을 확인해 주세요.',
+      503: '서비스를 사용할 수 없습니다. 관리자 기능이라면 서버의 관리자 키 설정을 확인해 주세요.',
+    }
+    throw new Error(messages[response.status] ?? '요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.')
+  }
+  return response.json() as Promise<T>
+}

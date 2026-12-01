@@ -1,9 +1,11 @@
 import os
 from contextlib import asynccontextmanager
+from pathlib import Path as FilePath
 from typing import Annotated
 from fastapi import Depends, FastAPI, HTTPException, Path, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -12,6 +14,8 @@ from .migrate import require_current
 from .database import make_engine, session_factory
 from .models import Stock, Theme, ThemeStock
 from .schemas import StockDetail, ThemeList, ThemeStocks
+
+FRONTEND_DIST = FilePath(__file__).resolve().parent.parent / 'frontend' / 'dist'
 
 def create_app(database_url=None):
     engine = make_engine(database_url)
@@ -31,6 +35,9 @@ def create_app(database_url=None):
     app.add_middleware(CORSMiddleware, allow_origins=origins, allow_methods=['GET', 'POST', 'PUT'], allow_headers=['Content-Type', 'X-Admin-Key'])
 
     app.include_router(admin_router(sessions))
+    frontend_ready = (FRONTEND_DIST / 'index.html').is_file()
+    if frontend_ready:
+        app.mount('/explore', StaticFiles(directory=FRONTEND_DIST, html=True), name='frontend')
 
     def get_session():
         with sessions() as session:
@@ -84,11 +91,12 @@ def create_app(database_url=None):
 
     @app.get('/', response_class=HTMLResponse, include_in_schema=False)
     def home():
+        frontend_link = '<li><a href="/explore/">ThemeMap 테마 탐색 화면</a></li>' if frontend_ready else ''
         return '''<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ThemeMap API</title>
         <style>body{font-family:system-ui,sans-serif;background:#f3f6fa;color:#192c46;max-width:850px;margin:10vh auto;padding:24px}h1{font-size:46px}a{color:#12634e}li{margin:18px 0}small{color:#526477}</style>
         <small>THEMEMAP · BACKEND PROTOTYPE · v0.1.0</small><h1>주식 테마 탐색 API</h1><p>테마와 종목의 연결 관계를 조회하는 백엔드 시연입니다.</p>
         <p>샘플은 모두 가상 기업입니다. 실제 주가·공시 데이터는 아직 연결하지 않았습니다.</p>
-        <ul><li><a href="/docs">API 문서에서 직접 요청하기</a></li><li><a href="/api/themes">테마 목록</a></li><li><a href="/api/themes/1/stocks">반도체 테마의 관련 종목</a></li><li><a href="/api/stocks/900001">두 테마에 연결된 가상 종목</a></li><li><a href="/health">서버·DB 연결 확인</a></li></ul></html>'''
+        <ul>''' + frontend_link + '''<li><a href="/docs">API 문서에서 직접 요청하기</a></li><li><a href="/api/themes">테마 목록</a></li><li><a href="/api/themes/1/stocks">반도체 테마의 관련 종목</a></li><li><a href="/api/stocks/900001">두 테마에 연결된 가상 종목</a></li><li><a href="/health">서버·DB 연결 확인</a></li></ul></html>'''
     return app
 
 app = create_app()
