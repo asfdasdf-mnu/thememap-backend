@@ -13,7 +13,7 @@ from .admin import admin_router
 from .migrate import require_current
 from .database import make_engine, session_factory
 from .models import Stock, Theme, ThemeStock
-from .schemas import StockDetail, ThemeList, ThemeStocks
+from .schemas import StockDetail, StockOut, ThemeList, ThemeStocks
 
 FRONTEND_DIST = FilePath(__file__).resolve().parent.parent / 'frontend' / 'dist'
 
@@ -112,6 +112,18 @@ def create_app(database_url=None):
         rows = session.execute(select(Stock, ThemeStock).join(ThemeStock, Stock.code == ThemeStock.stock_code)
                                .where(ThemeStock.theme_id == theme_id).order_by(Stock.code))
         return dict(theme=theme_summary(session, theme), items=[dict(code=s.code, name=s.name, market=s.market, description=s.description, **evidence(link)) for s, link in rows])
+
+    @app.get('/api/stocks', response_model=list[StockOut], tags=['종목'])
+    def search_stocks(session: DB, q: Annotated[str, Query(max_length=100)] = '',
+                      limit: Annotated[int, Query(ge=1, le=30)] = 10):
+        query = q.strip()
+        statement = select(Stock)
+        if query:
+            statement = statement.where(
+                Stock.name.icontains(query, autoescape=True) |
+                Stock.code.contains(query.upper(), autoescape=True)
+            )
+        return session.scalars(statement.order_by(Stock.name, Stock.code).limit(limit)).all()
 
     @app.get('/api/stocks/{code}', response_model=StockDetail, tags=['종목'])
     def stock_detail(session: DB, code: Annotated[str, Path(pattern=r'^[0-9A-Z]{6}$')]):

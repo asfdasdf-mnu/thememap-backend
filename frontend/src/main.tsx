@@ -5,6 +5,7 @@ import { ArrowDownRight, ArrowLeft, ArrowRight, Braces, ChevronRight, CircleAler
 import { request } from './api'
 import type { Evidence, StockDetail, Theme, ThemeDetail, ThemePage } from './api'
 import { Admin } from './admin'
+import { Market } from './market'
 import './style.css'
 
 const number = new Intl.NumberFormat('ko-KR')
@@ -36,10 +37,6 @@ function Failure({ error, retry }: { error: string; retry: () => void }) {
   return <div className="status" role="alert"><CircleAlert size={20} /><span>{error}</span><button className="secondary" onClick={retry}>다시 시도</button></div>
 }
 
-function Art() {
-  return <div className="hero-art" aria-hidden="true"><div className="map-orbits"><i/><i/><i/></div><span/><span/></div>
-}
-
 const themeIcons = [Network, Layers, Tag]
 function ThemeCard({ theme, index }: { theme: Theme; index: number }) {
   const Icon = themeIcons[index % themeIcons.length]
@@ -51,43 +48,26 @@ function ThemeCard({ theme, index }: { theme: Theme; index: number }) {
 }
 
 function Explore() {
-  const [mode, setMode] = useState<'theme' | 'stock'>('theme')
   const [value, setValue] = useState('')
   const [query, setQuery] = useState('')
   const [offset, setOffset] = useState(0)
-  const [validation, setValidation] = useState('')
   const { data, error, retry } = useData<ThemePage>('/api/themes?' + new URLSearchParams({ q: query, limit: String(pageSize), offset: String(offset) }))
   function submit(event: FormEvent) {
     event.preventDefault()
-    const search = value.trim()
-    if (mode === 'stock') {
-      if (!/^[A-Z0-9]{6}$/i.test(search)) return setValidation('종목 코드를 영문 또는 숫자 6자리로 입력해 주세요.')
-      window.location.hash = stockUrl(search.toUpperCase())
-    } else { setQuery(search); setOffset(0) }
+    setQuery(value.trim())
+    setOffset(0)
   }
   return <>
-    <section className="hero">
-      <Art />
-      <div className="hero-content">
-        <span className="eyebrow"><Network size={15}/> 테마 리서치</span>
-        <h1>테마를 탐색하고,<br/><em>연결의 근거</em>를 찾다.</h1>
-        <p>어떤 종목이 테마에 속하는지, 그 이유와 출처까지 확인하세요.</p>
-        <form className="search" onSubmit={submit}>
-          <select aria-label="검색 유형" value={mode} onChange={event => {setMode(event.target.value as typeof mode); setValue(''); setValidation('')}}>
-            <option value="theme">테마</option><option value="stock">종목 코드</option>
-          </select>
-          <Search size={18}/>
-          <input aria-label={mode === 'theme' ? '테마 검색어' : '종목 코드'} placeholder={mode === 'theme' ? '테마 이름을 입력하세요' : '예: 900001'} maxLength={mode === 'theme' ? 100 : 6} value={value} onChange={event => {setValue(event.target.value); setValidation('')}}/>
-          <button type="submit">검색 <ArrowRight size={16}/></button>
+    <Market/>
+    <section className="explore" id="theme-list" aria-labelledby="explore-title">
+      <div className="section-head market-theme-heading">
+        <div><h2 id="explore-title">{query ? '테마 검색 결과' : '테마 탐색'}</h2><p>{query ? '‘' + query + '’ 검색 결과입니다.' : '관련 종목과 연관 근거를 확인하세요.'}</p></div>
+        <form className="market-search" onSubmit={submit}>
+          <Search size={17} aria-hidden="true"/><input type="search" aria-label="테마 검색어" placeholder="테마 이름" value={value} maxLength={100} onChange={event => setValue(event.target.value)}/>
+          <button className="secondary">테마 검색</button>
         </form>
-        {validation && <p className="hero-error" role="alert">{validation}</p>}
       </div>
-    </section>
-    <section className="explore" aria-labelledby="explore-title">
-      <div className="section-head">
-        <div><h2 id="explore-title">{query ? '테마 검색 결과' : '테마 목록'}</h2><p>{query ? '‘' + query + '’ 검색 결과입니다.' : '테마를 선택하면 관련 종목과 연관 근거를 볼 수 있습니다.'}</p></div>
-        {data && <span className="count-tag">{number.format(data.total)}개 테마</span>}
-      </div>
+      {data && <p className="theme-result-count">{number.format(data.total)}개 테마</p>}
       {error ? <Failure {...{error, retry}}/> : !data ? <Status>테마를 불러오는 중입니다…</Status> : !data.items.length ? <Status>검색 결과가 없습니다. 다른 테마 이름을 입력해 보세요.</Status> : <>
         <div className="theme-grid">{data.items.map((theme, index) => <ThemeCard key={theme.id} {...{theme, index}}/>)}</div>
         {data.total > pageSize && <div className="pagination"><button className="secondary" disabled={!offset} onClick={() => setOffset(offset - pageSize)}>이전</button><span>{Math.floor(offset / pageSize) + 1} / {Math.ceil(data.total / pageSize)}</span><button className="secondary" disabled={offset + pageSize >= data.total} onClick={() => setOffset(offset + pageSize)}>다음</button></div>}
