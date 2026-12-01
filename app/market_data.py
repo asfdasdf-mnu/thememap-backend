@@ -14,7 +14,9 @@ KST = timezone(timedelta(hours=9))
 KIS_URL = 'https://openapi.koreainvestment.com:9443'
 MINUTE_PATH = '/uapi/domestic-stock/v1/quotations/inquire-time-itemchartprice'
 PilotCode = Literal['005930', '000660']
-CACHE_SECONDS = 15
+READY_CACHE_SECONDS = 5
+EMPTY_CACHE_SECONDS = 60
+ERROR_CACHE_SECONDS = 30
 
 
 class MinuteCandle(BaseModel):
@@ -117,9 +119,10 @@ class KisMinuteClient:
                         fetched_at=datetime.now(KST),
                     )
             except (httpx.HTTPError, TypeError, KeyError, ValueError, AttributeError):
-                self.cache[code] = (monotonic() + CACHE_SECONDS, None)
+                self.cache[code] = (monotonic() + ERROR_CACHE_SECONDS, None)
                 raise HTTPException(502, 'KIS minute data unavailable') from None
-            self.cache[code] = (monotonic() + CACHE_SECONDS, result)
+            ttl = READY_CACHE_SECONDS if candles else EMPTY_CACHE_SECONDS
+            self.cache[code] = (monotonic() + ttl, result)
             return result
 
 

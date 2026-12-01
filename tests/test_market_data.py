@@ -62,11 +62,18 @@ def test_kis_queries_two_symbols_with_cached_token_and_responses(monkeypatch):
     monkeypatch.setattr(market_data.httpx, 'Client',
                         lambda **kwargs: real_client(transport=httpx.MockTransport(endpoint), **kwargs))
     monkeypatch.setattr(market_data, 'datetime', FrozenClock)
+    now_seconds = 100
+    monkeypatch.setattr(market_data, 'monotonic', lambda: now_seconds)
     service = market_data.KisMinuteClient('mock-key', 'mock-secret')
     assert service.get_minutes('005930').status == 'ready'
+    now_seconds = 104
     assert service.get_minutes('005930').candles[0].close == 72000
     assert service.get_minutes('000660').status == 'empty'
     assert calls == ['/oauth2/tokenP', market_data.MINUTE_PATH, market_data.MINUTE_PATH]
+    now_seconds = 105
+    assert service.get_minutes('005930').status == 'ready'
+    assert service.get_minutes('000660').status == 'empty'
+    assert calls.count(market_data.MINUTE_PATH) == 3
 
 
 def test_provider_error_is_cached_and_sanitized(monkeypatch):

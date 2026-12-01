@@ -16,6 +16,80 @@ type MinuteSeries = { status: 'disabled' | 'empty' | 'ready'; candles: Candle[];
 const marketTime = new Intl.DateTimeFormat('ko-KR', {
   timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
 })
+const fetchTime = new Intl.DateTimeFormat('ko-KR', {
+  timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+})
+const marketDate = new Intl.DateTimeFormat('ko-KR', {
+  timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric',
+})
+
+function withinRegularHours() {
+  const korea = new Date(Date.now() + 9 * 60 * 60 * 1000)
+  const day = korea.getUTCDay()
+  const minute = korea.getUTCHours() * 60 + korea.getUTCMinutes()
+  return day >= 1 && day <= 5 && minute >= 9 * 60 && minute < 15 * 60 + 30
+}
+
+function useMinuteSeries(code: string) {
+  const [revision, setRevision] = useState(0)
+  const [result, setResult] = useState<{code: string; data?: MinuteSeries; error?: boolean; loading?: boolean}>()
+  const lastResponse = useRef<{code: string; data: MinuteSeries} | undefined>(undefined)
+
+  useEffect(() => {
+    if (!code) return
+    const controller = new AbortController()
+    let timer: number | undefined
+    let pending = false
+    let lastData = lastResponse.current?.code === code ? lastResponse.current.data : undefined
+    let delay = 5000
+
+    function plan() {
+      window.clearTimeout(timer)
+      const enabled = lastData?.status === 'ready' || lastData?.status === 'empty'
+      if (pending || document.hidden || !enabled || controller.signal.aborted) return
+      timer = window.setTimeout(
+        () => !document.hidden && withinRegularHours() ? void load() : plan(),
+        withinRegularHours() ? delay : 60000,
+      )
+    }
+
+    async function load() {
+      if (pending || controller.signal.aborted) return
+      pending = true
+      setResult(previous => ({code, loading:true, data:previous?.code === code ? previous.data : undefined}))
+      try {
+        lastData = await request<MinuteSeries>('/api/market/' + code + '/minutes', {signal:controller.signal})
+        delay = lastData.status === 'empty' ? 60000 : 5000
+        if (!controller.signal.aborted) {
+          lastResponse.current = {code, data:lastData}
+          setResult({code, data:lastData})
+        }
+      } catch {
+        delay = 30000
+        if (!controller.signal.aborted) setResult(previous => ({
+          code, error:true, data:previous?.code === code ? previous.data : undefined,
+        }))
+      } finally {
+        pending = false
+        plan()
+      }
+    }
+
+    void load()
+    document.addEventListener('visibilitychange', plan)
+    return () => {
+      controller.abort()
+      window.clearTimeout(timer)
+      document.removeEventListener('visibilitychange', plan)
+    }
+  }, [code, revision])
+
+  return {
+    current: result?.code === code ? result : undefined,
+    refresh: () => setRevision(value => value + 1),
+  }
+}
+
 const periods = ['1분', '5분', '일봉'] as const
 type Period = typeof periods[number]
 type Featured = typeof featured[number]
@@ -104,22 +178,8 @@ export function Market() {
   const [input, setInput] = useState('')
   const [query, setQuery] = useState('')
   const [lookup, setLookup] = useState<{query: string; items?: Stock[]; error?: boolean}>({query:''})
-  const [refresh, setRefresh] = useState(0)
-  const [series, setSeries] = useState<{key: string; data?: MinuteSeries; error?: boolean}>()
   const minuteCode = period === '1분' && pilotCodes.has(selected.code) ? selected.code : ''
-  const seriesKey = minuteCode + ':' + refresh
-
-  useEffect(() => {
-    if (!minuteCode) return
-    const controller = new AbortController()
-    request<MinuteSeries>('/api/market/' + minuteCode + '/minutes', {signal:controller.signal}).then(data => {
-      if (!controller.signal.aborted) setSeries({key:seriesKey, data})
-    }).catch(() => {
-      if (!controller.signal.aborted) setSeries({key:seriesKey, error:true})
-    })
-    return () => controller.abort()
-  }, [minuteCode, seriesKey])
-
+  const { current: currentSeries, refresh } = useMinuteSeries(minuteCode)
 
   useEffect(() => {
     if (!query) return
@@ -146,7 +206,6 @@ export function Market() {
   const databaseMatches = lookup.query === query ? lookup.items ?? [] : []
   const results = [...databaseMatches, ...sampleMatches.filter(item => !databaseMatches.some(stock => stock.code === item.code))]
   const demoCandles = useMemo(() => makeCandles(selected, period), [selected, period])
-  const currentSeries = minuteCode && series?.key === seriesKey ? series : undefined
   const sample = !minuteCode || currentSeries?.data?.status === 'disabled'
   const actual = currentSeries?.data
   const candles = sample ? demoCandles : actual?.candles ?? []
@@ -181,12 +240,13 @@ export function Market() {
         <div className="market-heading"><div><span className="market-tag">{sample ? '가상 시세' : 'KIS · 당일 1분봉'}</span><h2>{selected.name}</h2><small>{selected.code} · {selected.market}</small></div><BarChart3 size={21} aria-hidden="true"/></div>
         {latest && <div className="market-price"><strong>{price(latest.close)}</strong>{sample && <span className={selected.move >= 0 ? 'market-up' : 'market-down'}>{movement(selected.move)}</span>}</div>}
         <div className="market-heading market-controls"><div className="segmented" aria-label="봉 간격">{periods.map(value => <button key={value} className="secondary" aria-pressed={period === value} onClick={() => setPeriod(value)}>{value}</button>)}</div>
-          {!sample && <button type="button" className="secondary" disabled={!currentSeries} onClick={() => setRefresh(value => value + 1)}>시세 다시 조회</button>}
+          {!sample && <button type="button" className="secondary" disabled={!currentSeries || currentSeries.loading} onClick={refresh}>시세 다시 조회</button>}
         </div>
         {latest ? <>
           <Candles stock={selected} period={period} data={candles} sample={sample}/>
           <div className="market-ohlc"><span>시가 <b>{price(latest.open)}</b></span><span>고가 <b>{price(latest.high)}</b></span><span>저가 <b>{price(latest.low)}</b></span><span>종가 <b>{price(latest.close)}</b></span></div>
-          {timestamp && actual?.fetched_at && <p className="market-caption">마지막 봉 {marketTime.format(timestamp)} · 조회 {marketTime.format(new Date(actual.fetched_at))} (한국 시간)</p>}
+          {timestamp && actual?.fetched_at && <p className="market-caption">마지막 봉 {marketDate.format(timestamp)} {marketTime.format(timestamp)} · 조회 {fetchTime.format(new Date(actual.fetched_at))} (한국 시간)</p>}
+          {currentSeries?.error && <p className="market-caption" role="status">갱신에 실패했습니다. 마지막으로 받은 시세를 표시합니다.</p>}
         </> : <p className="market-caption" role={currentSeries?.error ? 'alert' : 'status'}>{currentSeries?.error
           ? 'KIS 시세를 불러오지 못했습니다. 서버의 인증 설정을 확인한 뒤 다시 조회해 주세요.'
           : actual?.status === 'empty' ? '오늘 조회된 1분봉이 없습니다.' : '당일 1분봉을 불러오는 중입니다…'}</p>}
