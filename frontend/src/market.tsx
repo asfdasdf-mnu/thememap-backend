@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Activity, ArrowUpRight, BarChart3, Search } from 'lucide-react'
 import { request } from './api'
@@ -17,7 +17,7 @@ const won = new Intl.NumberFormat('ko-KR')
 const movement = (move: number) => (move >= 0 ? '+' : '') + move.toFixed(2) + '%'
 const price = (amount: number) => won.format(Math.round(amount)) + '원'
 
-function makeCandles(stock: Featured, period: Period, tick: number) {
+function makeCandles(stock: Featured, period: Period) {
   const count = 45
   const amplitude = periods.indexOf(period) + 1
   const unit = Math.round(stock.base * .0012 * amplitude)
@@ -26,18 +26,17 @@ function makeCandles(stock: Featured, period: Period, tick: number) {
     const walk = (n: number) => previousClose + (stock.base - previousClose) * n / (count - 1)
       + unit * (Math.sin(n * .46) * 1.65 + Math.sin(n * 1.74) * .65) * (1 - n / count)
     const open = Math.round(walk(i - 1))
-    const close = i === count - 1 ? stock.base + Math.round(Math.sin(tick * 1.18) * unit) : Math.round(walk(i))
+    const close = Math.round(walk(i))
     return { open, close, high: Math.max(open, close) + Math.round(unit * (.22 + (i % 5) * .13)),
       low: Math.min(open, close) - Math.round(unit * (.23 + (i % 3) * .16)),
       volume: 7 + Math.abs(close - open) / unit * 12 + (i * 19) % 16 }
   })
 }
 
-function Candles({ stock, period, tick }: { stock: Featured; period: Period; tick: number }) {
+function Candles({ stock, period, data }: { stock: Featured; period: Period; data: ReturnType<typeof makeCandles> }) {
   const ref = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     const canvas = ref.current!
-    const data = makeCandles(stock, period, tick)
     function draw() {
       const width = canvas.clientWidth, height = canvas.clientHeight
       if (!width || !height) return
@@ -81,25 +80,17 @@ function Candles({ stock, period, tick }: { stock: Featured; period: Period; tic
     const observer = new ResizeObserver(draw)
     observer.observe(canvas)
     return () => observer.disconnect()
-  }, [stock, period, tick])
-  const latest = makeCandles(stock, period, tick).at(-1)!
+  }, [data, period])
+  const latest = data.at(-1)!
   return <canvas ref={ref} role="img" aria-label={stock.name + ' ' + period + ' 가상 캔들 차트. 시가 ' + price(latest.open) + ', 종가 ' + price(latest.close)}/>
 }
 
 export function Market() {
   const [selected, select] = useState(featured[0])
   const [period, setPeriod] = useState<Period>('1분')
-  const [tick, advance] = useState(0)
-  const [playing, setPlaying] = useState(false)
   const [input, setInput] = useState('')
   const [query, setQuery] = useState('')
   const [lookup, setLookup] = useState<{query: string; items?: Stock[]; error?: boolean}>({query:''})
-
-  useEffect(() => {
-    if (!playing) return
-    const timer = window.setInterval(() => advance(n => n + 1), 5000)
-    return () => window.clearInterval(timer)
-  }, [playing])
 
   useEffect(() => {
     if (!query) return
@@ -114,7 +105,6 @@ export function Market() {
 
   function choose(stock: Featured) {
     select(stock)
-    advance(0)
     setQuery('')
   }
   function submit(event: FormEvent) {
@@ -126,8 +116,8 @@ export function Market() {
   const sampleMatches = query ? featured.filter(stock => stock.name.toLowerCase().includes(query.toLowerCase()) || stock.code.includes(query)) : []
   const databaseMatches = lookup.query === query ? lookup.items ?? [] : []
   const results = [...databaseMatches, ...sampleMatches.filter(item => !databaseMatches.some(stock => stock.code === item.code))]
-  const latest = makeCandles(selected, period, tick).at(-1)!
-  const delta = (latest.close / (selected.base / (1 + selected.move / 100)) - 1) * 100
+  const data = useMemo(() => makeCandles(selected, period), [selected, period])
+  const latest = data.at(-1)!
 
   return <section className="market" aria-labelledby="market-title">
     <div className="market-intro">
@@ -155,11 +145,10 @@ export function Market() {
     <div className="market-layout">
       <div className="panel market-chart">
         <div className="market-heading"><div><span className="market-tag">가상 시세</span><h2>{selected.name}</h2><small>{selected.code} · {selected.market}</small></div><BarChart3 size={21} aria-hidden="true"/></div>
-        <div className="market-price"><strong>{price(latest.close)}</strong><span className={delta >= 0 ? 'market-up' : 'market-down'}>{movement(delta)}</span></div>
-        <div className="market-heading market-controls"><div className="segmented" aria-label="봉 간격">{periods.map(value => <button key={value} className="secondary" aria-pressed={period === value} onClick={() => {setPeriod(value); advance(0)}}>{value}</button>)}</div>
-          <button className="secondary" aria-pressed={playing} onClick={() => setPlaying(!playing)}>{playing ? '자동 재생 정지' : '가상 시세 재생'}</button>
+        <div className="market-price"><strong>{price(latest.close)}</strong><span className={selected.move >= 0 ? 'market-up' : 'market-down'}>{movement(selected.move)}</span></div>
+        <div className="market-heading market-controls"><div className="segmented" aria-label="봉 간격">{periods.map(value => <button key={value} className="secondary" aria-pressed={period === value} onClick={() => setPeriod(value)}>{value}</button>)}</div>
         </div>
-        <Candles stock={selected} period={period} tick={tick}/>
+        <Candles stock={selected} period={period} data={data}/>
         <div className="market-ohlc"><span>시가 <b>{price(latest.open)}</b></span><span>고가 <b>{price(latest.high)}</b></span><span>저가 <b>{price(latest.low)}</b></span><span>종가 <b>{price(latest.close)}</b></span></div>
       </div>
       <aside className="panel market-list">
@@ -170,7 +159,7 @@ export function Market() {
           return <button key={stock.code} className="market-stock" aria-pressed={active} onClick={() => choose(stock)}>
             <span className="market-rank">{String(index + 1).padStart(2, '0')}</span>
             <span><strong>{stock.name}</strong><small>{stock.code}</small></span>
-            <span className="market-stock-price"><strong>{price(active ? latest.close : stock.base)}</strong><small className={(active ? delta : stock.move) >= 0 ? 'market-up' : 'market-down'}>{movement(active ? delta : stock.move)}</small></span>
+            <span className="market-stock-price"><strong>{price(stock.base)}</strong><small className={stock.move >= 0 ? 'market-up' : 'market-down'}>{movement(stock.move)}</small></span>
           </button>
         })}
         <p className="market-caption">차트와 가격은 화면 검토용 예시입니다.</p>
