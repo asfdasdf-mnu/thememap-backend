@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { Activity, ArrowUpRight, BarChart3, Search } from 'lucide-react'
+import { Activity, BarChart3, Search } from 'lucide-react'
 import { request } from './api'
 import type { Stock } from './api'
 
@@ -224,7 +224,7 @@ export function Market() {
   return <section className="market" aria-labelledby="market-title">
     <div className="market-intro">
       <div><div className="market-kicker"><Activity size={15}/> THEMEMAP MARKET</div><h1 id="market-title">시장 탐색</h1><p>대표 종목의 흐름을 보고, 테마의 연결 근거를 찾아보세요.</p></div>
-      <form className="market-search" onSubmit={submit}>
+      <form className="market-search" role="search" onSubmit={submit}>
         <Search size={17} aria-hidden="true"/><input type="search" aria-label="종목 이름 또는 코드" placeholder="종목 이름 또는 코드" value={input} maxLength={100} onChange={event => {setInput(event.target.value); if (!event.target.value.trim()) setQuery('')}}/>
         <button className="primary">검색</button>
       </form>
@@ -244,44 +244,53 @@ export function Market() {
         </div>
       })}
     </div>}
-    <div className="market-layout">
-      <div className="panel market-chart">
-        <div className="market-heading"><div><span className="market-tag">{sample ? '가상 시세' : 'KIS · 당일 1분봉'}</span><h2>{selected.name}</h2><small>{selected.code} · {selected.market}</small></div><BarChart3 size={21} aria-hidden="true"/></div>
-        {latest && <div className="market-price"><strong>{price(latest.close)}</strong>{sample && <span className={selected.move >= 0 ? 'market-up' : 'market-down'}>{movement(selected.move)}</span>}</div>}
-        <div className="market-heading market-controls"><div className="segmented" aria-label="봉 간격">{periods.map(value => <button key={value} className="secondary" aria-pressed={period === value} onClick={() => setPeriod(value)}>{value}</button>)}</div>
-          {!sample && <button type="button" className="secondary" disabled={!currentSeries || currentSeries.loading} onClick={refresh}>시세 다시 조회</button>}
+    <section className="market-featured" aria-labelledby="market-featured-title">
+      <div className="market-heading">
+        <div>
+          <h2 id="market-featured-title">대표 종목</h2>
+          <p className="market-quote-label">{previewQuotes ? '예시 가격 · 등락률' : '현재가 · 전일 대비'}</p>
         </div>
-        {latest ? <>
-          <Candles stock={selected} period={period} data={candles} sample={sample}/>
-          <div className="market-ohlc"><span>시가 <b>{price(latest.open)}</b></span><span>고가 <b>{price(latest.high)}</b></span><span>저가 <b>{price(latest.low)}</b></span><span>종가 <b>{price(latest.close)}</b></span></div>
-          {timestamp && actual?.fetched_at && <p className="market-caption">마지막 봉 {marketDate.format(timestamp)} {marketTime.format(timestamp)} · 조회 {fetchTime.format(new Date(actual.fetched_at))} (한국 시간)</p>}
-          {currentSeries?.error && <p className="market-caption" role="status">갱신에 실패했습니다. 마지막으로 받은 시세를 표시합니다.</p>}
-        </> : <p className="market-caption" role={currentSeries?.error ? 'alert' : 'status'}>{currentSeries?.error
-          ? 'KIS 시세를 불러오지 못했습니다. 서버의 인증 설정을 확인한 뒤 다시 조회해 주세요.'
-          : actual?.status === 'empty' ? '오늘 조회된 1분봉이 없습니다.' : '당일 1분봉을 불러오는 중입니다…'}</p>}
+        <a className="market-theme-link" href="#theme-list" onClick={event => {event.preventDefault(); document.getElementById('theme-list')?.scrollIntoView()}}>테마 탐색</a>
       </div>
-      <aside className="panel market-list">
-        <div className="market-heading"><h2>대표 종목</h2><span className="market-tag">국내</span></div>
-        <div className="market-list-label"><span>종목</span><span>{previewQuotes ? '예시 가격 · 등락률' : '현재가 · 전일 대비'}</span></div>
-        {featured.map((stock, index) => {
-          const active = stock === selected
+      <div className="market-stock-grid">
+        {featured.map(stock => {
+          const active = stock.code === selected.code
           const item = currentQuotes?.data?.items.find(quote => quote.code === stock.code)
           const live = item?.quote
-          return <button key={stock.code} className="market-stock" aria-pressed={active} onClick={() => choose(stock)}>
-            <span className="market-rank">{String(index + 1).padStart(2, '0')}</span>
-            <span><strong>{stock.name}</strong><small>{stock.code}</small></span>
-            <span className="market-stock-price">{previewQuotes || live ? <>
-              <strong>{price(live?.price ?? stock.base)}</strong>
-              <small className={(live?.change_pct ?? stock.move) >= 0 ? 'market-up' : 'market-down'}>{movement(live?.change_pct ?? stock.move)}</small>
-              {live && <small>{item?.status === 'stale' || currentQuotes?.error ? '이전 조회 ' + marketDate.format(new Date(live.fetched_at)) + ' ' : '조회 '}{fetchTime.format(new Date(live.fetched_at))}</small>}
-            </> : <small>{!pilotCodes.has(stock.code) ? '연동 준비 중' : item || currentQuotes?.error ? '조회 불가' : '조회 중…'}</small>}</span>
+          const change = live?.change_pct ?? stock.move
+          const fetchedAt = live && new Date(live.fetched_at)
+          const stale = item?.status === 'stale' || currentQuotes?.error
+          return <button key={stock.code} type="button" className="market-stock" aria-pressed={active} aria-controls="market-chart" onClick={() => choose(stock)}>
+            <span className="market-stock-name"><strong>{stock.name}</strong><small>{stock.code}</small></span>
+            {previewQuotes || live ? <>
+              <span className="market-stock-price">
+                <strong>{price(live?.price ?? stock.base)}</strong>
+                <span className={change > 0 ? 'market-up' : change < 0 ? 'market-down' : ''}>{movement(change)}</span>
+              </span>
+              {live && fetchedAt && <time className="market-quote-time" dateTime={live.fetched_at}>{stale ? '이전 조회 ' + marketDate.format(fetchedAt) + ' ' : '조회 '}{fetchTime.format(fetchedAt)}</time>}
+            </> : <span className="market-stock-status">{!pilotCodes.has(stock.code) ? '연동 준비 중' : item || currentQuotes?.error ? '조회 불가' : '조회 중…'}</span>}
           </button>
         })}
-        <p className="market-caption">{previewQuotes ? '대표 종목의 가격과 등락률은 가상 시세입니다.'
-          : currentQuotes?.error ? '대표 종목 갱신에 실패했습니다.'
-          : 'KIS 조회 시각은 한국 시간으로 표시합니다.'}</p>
-        <a className="market-theme-link" href="#theme-list" onClick={event => {event.preventDefault(); document.getElementById('theme-list')?.scrollIntoView()}}>테마 탐색 <ArrowUpRight size={15}/></a>
-      </aside>
+      </div>
+      <p className="market-quote-label">{previewQuotes ? '대표 종목의 가격과 등락률은 가상 시세입니다.'
+        : currentQuotes?.error ? '대표 종목 갱신에 실패했습니다.'
+        : currentQuotes?.data && 'KIS 조회 시각은 한국 시간으로 표시합니다.'}</p>
+    </section>
+    <div className="panel market-chart" id="market-chart">
+      <div className="market-heading"><div><span className="market-tag">{sample ? '가상 시세' : 'KIS · 당일 1분봉'}</span><h2>{selected.name}</h2><small>{selected.code} · {selected.market}</small></div><BarChart3 size={21} aria-hidden="true"/></div>
+      {latest && <div className="market-price"><strong>{price(latest.close)}</strong>{sample && <span className={selected.move >= 0 ? 'market-up' : 'market-down'}>{movement(selected.move)}</span>}</div>}
+      <div className="market-heading market-controls"><div className="segmented" aria-label="봉 간격">{periods.map(value => <button key={value} className="secondary" aria-pressed={period === value} onClick={() => setPeriod(value)}>{value}</button>)}</div>
+        {!sample && <button type="button" className="secondary" disabled={!currentSeries || currentSeries.loading} onClick={refresh}>시세 다시 조회</button>}
+      </div>
+      {latest ? <>
+        <Candles stock={selected} period={period} data={candles} sample={sample}/>
+        <div className="market-legend"><span className="market-up">▲ 양봉</span><span className="market-down">▼ 음봉</span></div>
+        <div className="market-ohlc"><span>시가 <b>{price(latest.open)}</b></span><span>고가 <b>{price(latest.high)}</b></span><span>저가 <b>{price(latest.low)}</b></span><span>종가 <b>{price(latest.close)}</b></span></div>
+        {timestamp && actual?.fetched_at && <p className="market-caption">마지막 봉 {marketDate.format(timestamp)} {marketTime.format(timestamp)} · 조회 {fetchTime.format(new Date(actual.fetched_at))} (한국 시간)</p>}
+        {currentSeries?.error && <p className="market-caption" role="status">갱신에 실패했습니다. 마지막으로 받은 시세를 표시합니다.</p>}
+      </> : <p className="market-caption" role={currentSeries?.error ? 'alert' : 'status'}>{currentSeries?.error
+        ? 'KIS 시세를 불러오지 못했습니다. 서버의 인증 설정을 확인한 뒤 다시 조회해 주세요.'
+        : actual?.status === 'empty' ? '오늘 조회된 1분봉이 없습니다.' : '당일 1분봉을 불러오는 중입니다…'}</p>}
     </div>
   </section>
 }
