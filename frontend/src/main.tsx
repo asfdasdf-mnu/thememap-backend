@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { Component, useEffect, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ArrowDownRight, ArrowLeft, ArrowRight, Braces, ChevronRight, CircleAlert, ExternalLink, Layers, Network, Search, Shield, Tag } from 'lucide-react'
@@ -148,4 +148,23 @@ function App() {
   </div>
 }
 
-createRoot(document.getElementById('root')!).render(<App />)
+class ScreenBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false }
+
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+
+  render() {
+    if (!this.state.failed) return this.props.children
+    return <main className="frame">
+      <h1>ThemeMap</h1>
+      <div className="status" role="alert">
+        <span>화면을 표시하지 못했습니다.</span>
+        <button className="secondary" onClick={() => window.location.reload()}>다시 불러오기</button>
+      </div>
+    </main>
+  }
+}
+
+createRoot(document.getElementById('root')!).render(<ScreenBoundary><App /></ScreenBoundary>)

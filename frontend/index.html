@@ -7,5 +7,21 @@
 <meta name="description" content="테마와 종목, 그리고 연결 근거를 검색하는 ThemeMap" />
 <title>ThemeMap · 주식 테마 탐색</title>
 </head>
-<body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body>
+<body>
+  <div id="root">
+    <main id="startup-message" style="font: 16px/1.65 system-ui, sans-serif; max-width: 42rem; margin: 10vh auto; padding: 1rem">
+      <h1>ThemeMap</h1>
+      <p id="startup-status" role="status">테마 탐색 화면을 불러오는 중입니다.</p>
+      <p><a href="/explore/">다시 불러오기</a> · <a href="/docs">API 문서</a></p>
+      <noscript><p>이 화면을 열려면 브라우저에서 JavaScript를 켜 주세요.</p></noscript>
+    </main>
+  </div>
+  <script>
+    window.setTimeout(() => {
+      const status = document.getElementById('startup-status')
+      if (status) status.textContent = '화면 파일을 불러오지 못했습니다. 새로고침해 보고, 계속되면 실행 창의 오류를 확인해 주세요.'
+    }, 8000)
+  </script>
+  <script type="module" src="/src/main.tsx"></script>
+</body>
 </html>

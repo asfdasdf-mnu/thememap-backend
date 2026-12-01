@@ -4,14 +4,16 @@
 
 ## 테마 탐색 화면 실행
 
-Node.js 22.12 이상에서 저장소 루트 기준으로 화면을 빌드합니다.
+Windows에서는 Python 3.11과 Node.js 22.12 이상을 설치한 뒤 프로젝트 폴더의 `start-demo.cmd`를 실행합니다. 스크립트가 프론트 의존성을 설치하고 화면을 빌드한 뒤 서버를 실행합니다.
+
+macOS/Linux에서 또는 수동으로 빌드할 때는 저장소 루트에서 아래 명령을 실행합니다.
 
 ```sh
 npm --prefix frontend ci
 npm --prefix frontend run build
 ```
 
-그다음 Windows에서는 `start-demo.cmd`를 실행합니다. macOS/Linux에서는 아래 빠른 시연 절의 Python 설치·마이그레이션·서버 실행 명령을 사용합니다. 서버가 실행되면 [ThemeMap 화면](http://127.0.0.1:8000/explore/)에 접속합니다. 이미 서버를 켜 둔 상태에서 처음 빌드했다면 서버를 다시 시작하세요.
+수동 빌드 후에는 아래 빠른 시연 절의 Python 설치·마이그레이션·서버 실행 명령을 사용합니다. 서버가 실행되면 [ThemeMap 화면](http://127.0.0.1:8000/explore/)에 접속합니다. 이미 서버를 켜 둔 상태에서 처음 빌드했다면 서버를 다시 시작하세요.
 
 - 테마 이름 검색 → 관련 종목 → 종목의 연결 테마와 근거를 확인할 수 있습니다.
 - 검색 유형을 **종목 코드**로 바꾸면 코드로 바로 이동합니다. 기본 샘플의 예시는 `900001`입니다.
@@ -21,7 +23,7 @@ npm --prefix frontend run build
 
 ## 빠른 시연
 
-Windows에서 Python 3.11 설치 후 `start-demo.cmd`를 실행합니다. 처음에는 인터넷이 필요합니다. 브라우저에서 http://127.0.0.1:8000/docs 를 엽니다. 종료는 실행 창에서 Ctrl+C입니다.
+Windows에서 Python 3.11과 Node.js 22.12 이상 설치 후 `start-demo.cmd`를 실행합니다. 처음에는 인터넷이 필요합니다. 브라우저에서 http://127.0.0.1:8000/docs 를 엽니다. 종료는 실행 창에서 Ctrl+C입니다.
 
 macOS/Linux 또는 직접 실행:
 
