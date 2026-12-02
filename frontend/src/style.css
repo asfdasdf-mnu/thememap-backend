@@ -99,6 +99,7 @@ footer{border-top:1px solid var(--line);color:var(--muted)}
 .market-search svg{flex:none;color:var(--green)}
 .market-heading,.market-result{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .market-heading h2{margin-top:3px}
+.market-chart h2{scroll-margin-block-start:16px}
 .market-chart canvas{display:block;width:100%;height:266px;cursor:crosshair;touch-action:pan-y pinch-zoom}
 .market-chart canvas:focus-visible{outline:2px solid var(--green);outline-offset:2px;border-radius:4px}
 .market-tag{border-radius:20px;padding:3px 8px;background:#e5f0e7;color:#205339;font-size:11px;font-weight:750}
@@ -131,6 +132,7 @@ footer{border-top:1px solid var(--line);color:var(--muted)}
 .market-theme-link{color:var(--green);font-weight:700;font-size:.875rem;white-space:nowrap}
 .market-theme-link:hover{text-decoration:underline}
 .market-results{margin-bottom:14px}.market-result{padding:8px 0;border-top:1px solid var(--line);margin-top:8px}.market-result div{display:flex;gap:5px;flex-wrap:wrap}.market-result .secondary{font-size:12px}
+.market-result-status{display:block}
 .theme-result-count{margin:-6px 0 10px;color:var(--muted);font-size:13px}
 @media(max-width:820px){.market-stock-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.market-intro{align-items:start;flex-direction:column}.market-intro .market-search{width:100%}.market-search input{flex:1}.market-theme-heading{flex-wrap:wrap}}
 @media(max-width:500px){.market-chart canvas{height:225px}.market-search{max-width:100%}.market-search input{width:130px}.market-price{gap:7px}.market-chart,.market-stock{padding:12px}.market-stock-grid{gap:8px}}

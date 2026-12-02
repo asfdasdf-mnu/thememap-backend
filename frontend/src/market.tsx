@@ -288,6 +288,8 @@ export function Market() {
   const [input, setInput] = useState('')
   const [query, setQuery] = useState('')
   const [lookup, setLookup] = useState<{query: string; items?: Stock[]; error?: boolean}>({query:''})
+  const chartTitle = useRef<HTMLHeadingElement>(null)
+  const moveToChart = useRef(false)
   const minuteCode = period === '1분' && pilotCodes.has(selected.code) ? selected.code : ''
   const minutePath = minuteCode ? '/api/market/' + minuteCode + '/minutes' : ''
   const { current: currentSeries, refresh } = useMarketQuery<MinuteSeries>(minutePath, 5000)
@@ -305,9 +307,21 @@ export function Market() {
     return () => controller.abort()
   }, [query])
 
+  useEffect(() => {
+    if (query || !moveToChart.current) return
+    moveToChart.current = false
+    chartTitle.current?.focus({preventScroll: true})
+    chartTitle.current?.scrollIntoView({block: 'start'})
+  }, [query])
+
   function choose(stock: Featured) {
     select(stock)
     setQuery('')
+  }
+  function openSearchChart(stock: Featured) {
+    if (pilotCodes.has(stock.code)) setPeriod('1분')
+    moveToChart.current = true
+    choose(stock)
   }
   function submit(event: FormEvent) {
     event.preventDefault()
@@ -339,11 +353,13 @@ export function Market() {
       {lookup.query === query && lookup.error && <p role="alert">등록 종목을 불러오지 못했습니다.</p>}
       {lookup.query === query && !lookup.error && !results.length && <p>검색 결과가 없습니다.</p>}
       {results.map(item => {
-        const demo = featured.find(stock => stock.code === item.code)
+        const chartStock = featured.find(stock => stock.code === item.code)
         const registered = databaseMatches.some(stock => stock.code === item.code)
         return <div className="market-result" key={item.code}>
-          <span><strong>{item.name}</strong> <small>{item.code} · {item.market}</small></span>
-          <div>{demo && <button className="secondary" onClick={() => choose(demo)}>차트 보기</button>}
+          <span><strong>{item.name}</strong> <small>{item.code} · {item.market}</small>
+            {!pilotCodes.has(item.code) && <small className="market-result-status">KIS 시세 미연동</small>}
+          </span>
+          <div>{chartStock && <button type="button" className="secondary" onClick={() => openSearchChart(chartStock)}>{pilotCodes.has(item.code) && !previewQuotes ? '1분봉 보기' : '예시 차트 보기'}</button>}
           {registered && <a className="secondary" href={'#/stocks/' + item.code}>종목 상세</a>}</div>
         </div>
       })}
@@ -381,7 +397,7 @@ export function Market() {
         : currentQuotes?.data && 'KIS 조회 시각은 한국 시간으로 표시합니다.'}</p>
     </section>
     <div className="panel market-chart" id="market-chart">
-      <div className="market-heading"><div><span className="market-tag">{sample ? '가상 시세' : 'KIS · 당일 1분봉'}</span><h2>{selected.name}</h2><small>{selected.code} · {selected.market}</small></div><BarChart3 size={21} aria-hidden="true"/></div>
+      <div className="market-heading"><div><span className="market-tag">{sample ? '가상 시세' : 'KIS · 당일 1분봉'}</span><h2 ref={chartTitle} tabIndex={-1}>{selected.name}</h2><small>{selected.code} · {selected.market}</small></div><BarChart3 size={21} aria-hidden="true"/></div>
       {latest && <div className="market-price"><strong>{price(latest.close)}</strong>{sample && <span className={selected.move >= 0 ? 'market-up' : 'market-down'}>{movement(selected.move)}</span>}</div>}
       <div className="market-heading market-controls"><div className="segmented" aria-label="봉 간격">{periods.map(value => <button key={value} className="secondary" aria-pressed={period === value} onClick={() => setPeriod(value)}>{value}</button>)}</div>
         {!sample && <button type="button" className="secondary" disabled={!currentSeries || currentSeries.loading} onClick={refresh}>시세 다시 조회</button>}
