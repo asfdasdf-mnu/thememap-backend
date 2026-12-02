@@ -26,15 +26,18 @@ npm --prefix frontend run build
 
 [한국투자증권 Open API 개발자센터](https://apiportal.koreainvestment.com/intro)에서 실전용 앱 키와 앱 시크릿을 발급받습니다. 이 기능은 **개인 PC의 로컬 조회 검증**용입니다. 공개 서비스에서의 시세 표시 및 재전송 가능 범위는 별도로 확인해야 합니다.
 
-Windows 명령 프롬프트에서 프로젝트 폴더를 열고, 아래 명령의 예시 값을 **PC에서만** 바꿉니다. 실행 중인 ThemeMap이 있다면 먼저 종료합니다.
+Windows 명령 프롬프트에서 프로젝트 폴더를 열고, 처음 한 번만 빈 양식을 복사합니다.
 
 ```bat
-set "KIS_APP_KEY=발급받은_앱_키"
-set "KIS_APP_SECRET=발급받은_앱_시크릿"
-start-demo.cmd
+copy /-Y .env.kis.example .env.kis
+notepad .env.kis
 ```
 
-같은 창에서 서버가 시작되면 [ThemeMap](http://127.0.0.1:8000/explore/)에서 삼성전자(005930) 또는 SK하이닉스(000660)의 **1분**을 선택합니다. macOS/Linux에서는 위 환경변수를 내보낸 셸에서 Uvicorn을 `--host 127.0.0.1`로 실행합니다. 앱 키와 시크릿은 백엔드 프로세스 환경변수로만 전달하세요. OpenDART 키는 KIS 인증에 사용할 수 없습니다.
+`.env.kis`의 두 빈칸에 한국투자증권 실전투자용 앱 키와 시크릿을 저장하고 `start-demo.cmd`를 실행합니다. 이미 서버가 실행 중이면 종료한 뒤 다시 실행합니다. 이후 서버는 프로젝트 폴더의 `.env.kis`를 시작할 때 자동으로 읽습니다. macOS/Linux에서도 같은 파일을 사용하고 Uvicorn은 `--host 127.0.0.1`로 실행합니다. 기존 환경변수를 사용하는 경우 두 값을 모두 설정하면 그 쌍을 우선합니다.
+
+GitHub에 공유하는 파일은 빈 `.env.kis.example`입니다. 본인의 다른 PC에서 이어서 사용할 때는 `.env.kis`를 개인적으로 새 프로젝트 폴더에 복사하고, 저장소나 공유 압축 파일에는 빈 양식만 넣습니다. 양식만 받은 사람도 예시 데이터로 사이트를 실행할 수 있습니다. OpenDART 키는 공시 조회용입니다.
+
+서버가 시작되면 [ThemeMap](http://127.0.0.1:8000/explore/)에서 삼성전자(005930) 또는 SK하이닉스(000660)의 **1분**을 선택합니다.
 
 - 대표 목록의 삼성전자·SK하이닉스는 [KIS 주식현재가 API](https://github.com/koreainvestment/open-trading-api/tree/main/examples_llm/domestic_stock/inquire_price)로 현재가와 전일 대비율을 조회합니다. 브라우저 탭이 보이고 정규장 시간일 때 약 15초마다 두 종목을 확인합니다. 서버는 정상 응답을 15초간 공유하며, 실패한 종목은 마지막 확인값과 시각 또는 조회 불가 상태를 표시합니다.
 - 한국거래소(KRX) 당일 1분봉을 요청합니다. [공식 코드 예제](https://github.com/koreainvestment/open-trading-api/blob/main/examples_llm/domestic_stock/inquire_time_itemchartprice/inquire_time_itemchartprice.py)에 따라 한 번에 최근 최대 30개를 조회합니다.

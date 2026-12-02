@@ -2,16 +2,19 @@
 import os
 from datetime import datetime, timedelta, timezone
 from ipaddress import ip_address
+from pathlib import Path
 from threading import Lock
 from time import monotonic
 from typing import Literal
 
 import httpx
+from dotenv import dotenv_values
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, FiniteFloat, PositiveInt
 
 KST = timezone(timedelta(hours=9))
 KIS_URL = 'https://openapi.koreainvestment.com:9443'
+KIS_ENV_FILE = Path(__file__).resolve().parents[1] / '.env.kis'
 MINUTE_PATH = '/uapi/domestic-stock/v1/quotations/inquire-time-itemchartprice'
 PRICE_PATH = '/uapi/domestic-stock/v1/quotations/inquire-price'
 PilotCode = Literal['005930', '000660']
@@ -181,8 +184,12 @@ class KisMarketClient:
 
 def market_router():
     router = APIRouter(prefix='/api/market', tags=['시세'])
-    app_key = os.getenv('KIS_APP_KEY', '').strip()
-    app_secret = os.getenv('KIS_APP_SECRET', '').strip()
+    key_name, secret_name = 'KIS_APP_KEY', 'KIS_APP_SECRET'
+    values = os.environ
+    if key_name not in values and secret_name not in values:
+        values = dotenv_values(KIS_ENV_FILE, encoding='utf-8-sig', interpolate=False)
+    app_key = (values.get(key_name) or '').strip()
+    app_secret = (values.get(secret_name) or '').strip()
     kis = KisMarketClient(app_key, app_secret) if app_key and app_secret else None
 
     def require_local(request: Request):

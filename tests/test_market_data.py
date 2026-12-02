@@ -96,6 +96,7 @@ def test_provider_error_is_cached_and_sanitized(monkeypatch):
 
 def test_market_pilot_is_disabled_without_keys_and_local_when_configured(monkeypatch, tmp_path):
     database = f'sqlite:///{tmp_path / "pilot.db"}'
+    monkeypatch.setattr(market_data, 'KIS_ENV_FILE', tmp_path / '.env.kis')
     monkeypatch.delenv('KIS_APP_KEY', raising=False)
     monkeypatch.delenv('KIS_APP_SECRET', raising=False)
     app = create_app(database)
@@ -117,6 +118,32 @@ def test_market_pilot_is_disabled_without_keys_and_local_when_configured(monkeyp
         assert client.get('/api/market/featured/quotes').status_code == 403
     with TestClient(app, client=('127.0.0.1', 50000)) as client:
         assert client.get('/api/market/005930/minutes').json()['status'] == 'empty'
+
+
+def test_kis_reads_private_file_unless_process_credentials_are_set(monkeypatch, tmp_path):
+    config = tmp_path / '.env.kis'
+    config.write_text("KIS_APP_KEY=file-key\nKIS_APP_SECRET='file-${literal}#value'\n",
+                      encoding='utf-8-sig')
+    monkeypatch.setattr(market_data, 'KIS_ENV_FILE', config)
+    monkeypatch.delenv('KIS_APP_KEY', raising=False)
+    monkeypatch.delenv('KIS_APP_SECRET', raising=False)
+    created = []
+
+    def record_client(key, secret):
+        created.append((key, secret))
+
+    monkeypatch.setattr(market_data, 'KisMarketClient', record_client)
+    market_data.market_router()
+    assert created == [('file-key', 'file-${literal}#value')]
+    assert 'KIS_APP_KEY' not in market_data.os.environ
+
+    monkeypatch.setenv('KIS_APP_KEY', 'env-key')
+    market_data.market_router()
+    assert len(created) == 1
+
+    monkeypatch.setenv('KIS_APP_SECRET', 'env-secret')
+    market_data.market_router()
+    assert created[-1] == ('env-key', 'env-secret')
 
 
 def test_featured_quotes_cache_failures_independently_and_keep_last_price(monkeypatch, tmp_path):

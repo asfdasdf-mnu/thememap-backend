@@ -5,6 +5,8 @@ __pycache__/
 *.db
 *.db-*
 .env
+.env.*
+!.env.kis.example
 .local/
 
 frontend/node_modules/
