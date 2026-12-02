@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
+import type { FormEvent, KeyboardEvent, PointerEvent } from 'react'
 import { Activity, BarChart3, Search } from 'lucide-react'
 import { request } from './api'
 import type { Stock } from './api'
@@ -119,8 +119,81 @@ function makeCandles(stock: Featured, period: Period): Candle[] {
   })
 }
 
+const chartInset = { left: 6, right: 67 }
+
+function candleLabel(candle: Candle, index: number, count: number, period: Period, includeDate = false) {
+  if (candle.timestamp) {
+    const time = new Date(candle.timestamp)
+    return (includeDate ? marketDate.format(time) + ' ' : '') + marketTime.format(time)
+  }
+  if (period === '일봉') return index === count - 1 ? '최근' : (count - 1 - index) + '거래일 전'
+  const minute = index * (period === '5분' ? 5 : 1)
+  return String(9 + Math.floor(minute / 60)).padStart(2, '0') + ':' + String(minute % 60).padStart(2, '0')
+}
+
 function Candles({ stock, period, data, sample }: { stock: Featured; period: Period; data: Candle[]; sample: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null)
+  const [selection, setSelection] = useState<string | number | null>(null)
+  const [hover, setHover] = useState<string | number | null>(null)
+  const lastIndex = data.length - 1
+  const active = hover ?? selection
+  const selectedIndex = typeof active === 'string'
+    ? data.findIndex(candle => candle.timestamp === active)
+    : active ?? -1
+  const inspecting = selectedIndex >= 0 && selectedIndex <= lastIndex
+  const index = inspecting ? selectedIndex : lastIndex
+  const candle = data[index]
+  const label = candleLabel(candle, index, data.length, period, true)
+  const prices = [
+    ['시가', candle.open],
+    ['고가', candle.high],
+    ['저가', candle.low],
+    ['종가', candle.close],
+  ] as const
+
+  function selectIndex(nextIndex: number) {
+    setHover(null)
+    setSelection(data[nextIndex].timestamp ?? nextIndex)
+  }
+
+  function pickCandle(event: PointerEvent<HTMLCanvasElement>, pin: boolean) {
+    const bounds = event.currentTarget.getBoundingClientRect()
+    const x = event.clientX - bounds.left
+    const plotWidth = bounds.width - chartInset.left - chartInset.right
+    if (plotWidth <= 0 || x < chartInset.left || x >= chartInset.left + plotWidth) return
+    const nextIndex = Math.min(lastIndex, Math.floor((x - chartInset.left) / plotWidth * data.length))
+    if (pin) selectIndex(nextIndex)
+    else setHover(data[nextIndex].timestamp ?? nextIndex)
+  }
+
+  function showLatest() {
+    setHover(null)
+    setSelection(null)
+  }
+
+  function navigate(event: KeyboardEvent<HTMLCanvasElement>) {
+    switch (event.key) {
+      case 'ArrowLeft':
+      case 'ArrowDown':
+        selectIndex(Math.max(0, index - 1))
+        break
+      case 'ArrowRight':
+      case 'ArrowUp':
+        selectIndex(Math.min(lastIndex, index + 1))
+        break
+      case 'Home':
+        selectIndex(0)
+        break
+      case 'End':
+      case 'Escape':
+        showLatest()
+        break
+      default:
+        return
+    }
+    event.preventDefault()
+  }
+
   useEffect(() => {
     const canvas = ref.current!
     function draw() {
@@ -131,7 +204,7 @@ function Candles({ stock, period, data, sample }: { stock: Featured; period: Per
       canvas.height = height * ratio
       const ctx = canvas.getContext('2d')!
       ctx.scale(ratio, ratio)
-      const left = 6, right = width - 67, top = 12, bottom = height - 69
+      const left = chartInset.left, right = width - chartInset.right, top = 12, bottom = height - 69
       const min = Math.min(...data.map(c => c.low))
       const max = Math.max(min + 1, ...data.map(c => c.high))
       const maxVolume = Math.max(1, ...data.map(c => c.volume))
@@ -147,7 +220,7 @@ function Candles({ stock, period, data, sample }: { stock: Featured; period: Per
       }
       data.forEach((c, i) => {
         const x = left + (i + .5) * spacing, bar = Math.max(2, spacing * .59)
-        ctx.fillStyle = ctx.strokeStyle = c.close >= c.open ? '#c13b44' : '#315ab0'
+        ctx.fillStyle = ctx.strokeStyle = c.close > c.open ? '#c13b44' : c.close < c.open ? '#315ab0' : '#596b62'
         ctx.beginPath(); ctx.moveTo(x, y(c.high)); ctx.lineTo(x, y(c.low)); ctx.stroke()
         ctx.fillRect(x - bar / 2, Math.min(y(c.open), y(c.close)), bar, Math.max(2, Math.abs(y(c.open) - y(c.close))))
         ctx.globalAlpha = .45
@@ -155,13 +228,25 @@ function Candles({ stock, period, data, sample }: { stock: Featured; period: Per
         ctx.fillRect(x - bar / 2, height - 26 - volumeHeight, bar, volumeHeight)
         ctx.globalAlpha = 1
       })
-      const ticks = !sample
-        ? Array.from({length: Math.min(data.length, 4)}, (_, i) => {
-          const count = Math.min(data.length, 4)
-          return marketTime.format(new Date(data[Math.round(i * (data.length - 1) / Math.max(1, count - 1))].timestamp!))
-        })
-        : period === '일봉' ? ['45거래일 전', '30거래일 전', '15거래일 전', '최근'] : period === '5분'
-        ? ['09:00','10:15','11:30','12:40'] : ['09:00','09:15','09:30','09:44']
+      if (inspecting) {
+        const x = left + (index + .5) * spacing
+        const closeY = y(data[index].close)
+        ctx.save()
+        ctx.strokeStyle = '#52655d'
+        ctx.setLineDash([4, 3])
+        ctx.beginPath()
+        ctx.moveTo(x, top)
+        ctx.lineTo(x, height - 25)
+        ctx.moveTo(left, closeY)
+        ctx.lineTo(right, closeY)
+        ctx.stroke()
+        ctx.restore()
+      }
+      const tickCount = Math.min(data.length, 4)
+      const ticks = Array.from({length: tickCount}, (_, i) => {
+        const tickIndex = Math.round(i * lastIndex / Math.max(1, tickCount - 1))
+        return candleLabel(data[tickIndex], tickIndex, data.length, period)
+      })
       ctx.fillStyle = '#52655d'
       ticks.forEach((label, i) => {
         if (width >= 350 || i === 0 || i === ticks.length - 1) {
@@ -173,9 +258,28 @@ function Candles({ stock, period, data, sample }: { stock: Featured; period: Per
     const observer = new ResizeObserver(draw)
     observer.observe(canvas)
     return () => observer.disconnect()
-  }, [data, period, sample])
-  const latest = data.at(-1)!
-  return <canvas ref={ref} role="img" aria-label={stock.name + ' ' + period + (sample ? ' 가상' : ' KIS') + ' 캔들 차트. 시가 ' + price(latest.open) + ', 종가 ' + price(latest.close)}/>
+  }, [data, period, index, inspecting, lastIndex])
+
+  return <>
+    <canvas
+      ref={ref} tabIndex={0} role="slider"
+      aria-label={stock.name + ' ' + period + (sample ? ' 가상' : ' KIS') + ' 캔들 선택'}
+      aria-describedby="market-chart-help"
+      aria-valuemin={1} aria-valuemax={data.length} aria-valuenow={index + 1}
+      aria-valuetext={[label, ...prices.map(([name, value]) => name + ' ' + price(value))].join(', ')}
+      onPointerMove={event => { if (event.pointerType === 'mouse') pickCandle(event, false) }}
+      onPointerLeave={event => { if (event.pointerType === 'mouse') setHover(null) }}
+      onPointerUp={event => { if (event.isPrimary && event.button === 0) pickCandle(event, true) }}
+      onKeyDown={navigate}
+    />
+    <div className="market-legend"><span className="market-up">▲ 양봉</span><span className="market-down">▼ 음봉</span></div>
+    <div className="market-candle-detail">
+      <strong>{inspecting ? '선택한 봉' : '최근 봉'} · {label}</strong>
+      {selection !== null && <button type="button" className="secondary" onClick={() => { showLatest(); ref.current?.focus() }}>최근 봉으로</button>}
+      <div className="market-ohlc">{prices.map(([name, value]) => <span key={name}>{name} <b>{price(value)}</b></span>)}</div>
+    </div>
+    <p className="market-chart-help" id="market-chart-help">마우스, 터치 또는 방향키로 봉을 선택할 수 있습니다.</p>
+  </>
 }
 
 export function Market() {
@@ -283,9 +387,7 @@ export function Market() {
         {!sample && <button type="button" className="secondary" disabled={!currentSeries || currentSeries.loading} onClick={refresh}>시세 다시 조회</button>}
       </div>
       {latest ? <>
-        <Candles stock={selected} period={period} data={candles} sample={sample}/>
-        <div className="market-legend"><span className="market-up">▲ 양봉</span><span className="market-down">▼ 음봉</span></div>
-        <div className="market-ohlc"><span>시가 <b>{price(latest.open)}</b></span><span>고가 <b>{price(latest.high)}</b></span><span>저가 <b>{price(latest.low)}</b></span><span>종가 <b>{price(latest.close)}</b></span></div>
+        <Candles key={selected.code + period + sample} stock={selected} period={period} data={candles} sample={sample}/>
         {timestamp && actual?.fetched_at && <p className="market-caption">마지막 봉 {marketDate.format(timestamp)} {marketTime.format(timestamp)} · 조회 {fetchTime.format(new Date(actual.fetched_at))} (한국 시간)</p>}
         {currentSeries?.error && <p className="market-caption" role="status">갱신에 실패했습니다. 마지막으로 받은 시세를 표시합니다.</p>}
       </> : <p className="market-caption" role={currentSeries?.error ? 'alert' : 'status'}>{currentSeries?.error

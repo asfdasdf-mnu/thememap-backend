@@ -99,15 +99,20 @@ footer{border-top:1px solid var(--line);color:var(--muted)}
 .market-search svg{flex:none;color:var(--green)}
 .market-heading,.market-result{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .market-heading h2{margin-top:3px}
-.market-chart canvas{display:block;width:100%;height:266px}
+.market-chart canvas{display:block;width:100%;height:266px;cursor:crosshair;touch-action:pan-y pinch-zoom}
+.market-chart canvas:focus-visible{outline:2px solid var(--green);outline-offset:2px;border-radius:4px}
 .market-tag{border-radius:20px;padding:3px 8px;background:#e5f0e7;color:#205339;font-size:11px;font-weight:750}
 .market-price{display:flex;align-items:baseline;gap:11px;margin:9px 0 12px;font-variant-numeric:tabular-nums}
 .market-price strong{font-size:clamp(25px,4vw,36px);letter-spacing:-.05em}
 .market-up{color:#a5263a}.market-down{color:#2552ab}
 .market-controls{flex-wrap:wrap;margin-bottom:8px}
 .market-controls .secondary{padding:5px 9px;font-size:12px}
-.market-ohlc{display:flex;gap:9px 14px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:10px;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.market-candle-detail{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:5px 12px;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:#f7faf6;font-size:.875rem}
+.market-candle-detail strong{min-height:30px;display:flex;align-items:center}
+.market-candle-detail .secondary{padding:4px 8px;font-size:.8125rem}
+.market-ohlc{grid-column:1/-1;display:flex;gap:4px 14px;flex-wrap:wrap;color:var(--muted);font-variant-numeric:tabular-nums}
 .market-ohlc b{color:var(--ink)}
+.market-chart-help{margin-top:6px;color:var(--muted);font-size:.8125rem}
 .market-featured{display:grid;gap:10px;margin-bottom:18px}
 .market-stock-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
 .market-stock{display:grid;align-content:start;gap:8px;min-width:0;min-height:120px;padding:14px 16px;text-align:left;color:var(--ink);border:1px solid var(--line);border-radius:12px;background:#fff}
