@@ -20,6 +20,12 @@ export type ThemePage = { items: Theme[]; total: number; offset: number; limit: 
 export type ThemeDetail = { theme: Theme; items: (Stock & Evidence)[] }
 export type StockDetail = Stock & { themes: (Pick<Theme, 'id' | 'name'> & Evidence)[] }
 
+class HttpError extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message)
+  }
+}
+
 export async function request<T>(path: string, options?: RequestInit): Promise<T> {
   let response: Response
   try {
@@ -36,7 +42,26 @@ export async function request<T>(path: string, options?: RequestInit): Promise<T
       422: '입력한 값의 형식이나 필수 항목을 확인해 주세요.',
       503: '서비스를 사용할 수 없습니다. 관리자 기능이라면 서버의 관리자 키 설정을 확인해 주세요.',
     }
-    throw new Error(messages[response.status] ?? '요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.')
+    throw new HttpError(response.status, messages[response.status] ?? '요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.')
   }
   return response.json() as Promise<T>
+}
+import { useEffect, useState } from 'react'
+
+
+export function useData<T>(path: string) {
+  const [result, setResult] = useState<{ path: string; data?: T; error?: string; status?: number }>({ path: '' })
+  const [attempt, retry] = useState(0)
+  useEffect(() => {
+    const controller = new AbortController()
+    request<T>(path, { signal: controller.signal }).then(data => {
+      if (!controller.signal.aborted) setResult({ path, data })
+    }).catch(error => {
+      if (!controller.signal.aborted) {
+        setResult({ path, error: error.message, status: error instanceof HttpError ? error.status : undefined })
+      }
+    })
+    return () => controller.abort()
+  }, [path, attempt])
+  return { ...(result.path === path ? result : {}), retry: () => { setResult({ path: '' }); retry(n => n + 1) } }
 }

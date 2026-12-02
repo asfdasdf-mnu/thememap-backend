@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent, KeyboardEvent, PointerEvent } from 'react'
 import { Activity, BarChart3, Search } from 'lucide-react'
-import { request } from './api'
-import type { Stock } from './api'
+import { request, useData } from './api'
+import type { Stock, StockDetail } from './api'
+import { stockUrl, themeUrl } from './routes'
 
 const featured = [
   { code: '005930', name: '삼성전자', market: 'KOSPI', base: 71200, move: 1.52 },
@@ -282,6 +283,25 @@ function Candles({ stock, period, data, sample }: { stock: Featured; period: Per
   </>
 }
 
+function StockThemes({ stock }: { stock: Featured }) {
+  const { data, error, status, retry } = useData<StockDetail>('/api/stocks/' + stock.code)
+  return <section className="panel market-themes" aria-labelledby="market-themes-title">
+    <div className="market-heading">
+      <h3 id="market-themes-title">{stock.name} 연결 테마</h3>
+      {data && <a className="secondary" href={stockUrl(stock.code)}>종목 상세 및 근거</a>}
+    </div>
+    {status === 404 ? <p>현재 데이터베이스에 등록되지 않은 종목입니다.</p>
+      : error ? <div className="market-theme-error" role="alert"><p>연결 테마를 불러오지 못했습니다.</p><button type="button" className="secondary" onClick={retry}>다시 시도</button></div>
+      : !data ? <p role="status">연결 테마를 불러오는 중입니다…</p>
+      : !data.themes.length ? <p>등록된 연결 테마가 없습니다.</p>
+      : <ul className="market-theme-links">
+        {data.themes.map(theme => <li key={theme.id}><a href={themeUrl(theme.id)} className="secondary">
+          {theme.name}{theme.is_sample && <span className="badge sample">가상 샘플</span>}
+        </a></li>)}
+      </ul>}
+  </section>
+}
+
 export function Market() {
   const [selected, select] = useState(featured[0])
   const [period, setPeriod] = useState<Period>('1분')
@@ -360,7 +380,7 @@ export function Market() {
             {!pilotCodes.has(item.code) && <small className="market-result-status">KIS 시세 미연동</small>}
           </span>
           <div>{chartStock && <button type="button" className="secondary" onClick={() => openSearchChart(chartStock)}>{pilotCodes.has(item.code) && !previewQuotes ? '1분봉 보기' : '예시 차트 보기'}</button>}
-          {registered && <a className="secondary" href={'#/stocks/' + item.code}>종목 상세</a>}</div>
+          {registered && <a className="secondary" href={stockUrl(item.code)}>종목 상세</a>}</div>
         </div>
       })}
     </div>}
@@ -410,5 +430,6 @@ export function Market() {
         ? 'KIS 시세를 불러오지 못했습니다. 서버의 인증 설정을 확인한 뒤 다시 조회해 주세요.'
         : actual?.status === 'empty' ? '오늘 조회된 1분봉이 없습니다.' : '당일 1분봉을 불러오는 중입니다…'}</p>}
     </div>
+    <StockThemes stock={selected}/>
   </section>
 }

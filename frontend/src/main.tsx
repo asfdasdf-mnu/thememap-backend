@@ -2,32 +2,15 @@ import { Component, useEffect, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ArrowDownRight, ArrowLeft, ArrowRight, Braces, ChevronRight, CircleAlert, ExternalLink, Layers, Network, Search, Shield, Tag } from 'lucide-react'
-import { request } from './api'
+import { useData } from './api'
 import type { Evidence, StockDetail, Theme, ThemeDetail, ThemePage } from './api'
 import { Admin } from './admin'
 import { Market } from './market'
+import { routes, stockUrl, themeUrl } from './routes'
 import './style.css'
 
 const number = new Intl.NumberFormat('ko-KR')
-const routes = { home: '#/', admin: '#/admin' }
-const themeUrl = (id: number) => '#/themes/' + id
-const stockUrl = (code: string) => '#/stocks/' + code
 const pageSize = 9
-
-function useData<T>(path: string) {
-  const [result, setResult] = useState<{ path: string; data?: T; error?: string }>({ path: '' })
-  const [attempt, retry] = useState(0)
-  useEffect(() => {
-    const controller = new AbortController()
-    request<T>(path, { signal: controller.signal }).then(data => {
-      if (!controller.signal.aborted) setResult({ path, data })
-    }).catch(error => {
-      if (!controller.signal.aborted) setResult({ path, error: error.message })
-    })
-    return () => controller.abort()
-  }, [path, attempt])
-  return { ...(result.path === path ? result : {}), retry: () => { setResult({ path: '' }); retry(n => n + 1) } }
-}
 
 function Status({ children }: { children: ReactNode }) {
   return <div className="status" role="status">{children}</div>
