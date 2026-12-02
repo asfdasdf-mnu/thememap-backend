@@ -79,3 +79,17 @@ def test_cors(client):
     denied = client.get('/api/themes', headers={'Origin': 'https://untrusted.example'})
     assert allowed.headers['access-control-allow-origin'] == 'http://localhost:5173'
     assert 'access-control-allow-origin' not in denied.headers
+
+
+def test_stock_search_matches_name_and_code(client):
+    def search(query, limit=10):
+        response = client.get('/api/stocks', params={'q': query, 'limit': limit})
+        assert response.status_code == 200
+        return response.json()
+
+    assert [item['code'] for item in search(' 반도체 ')] == ['900001']
+    assert [item['name'] for item in search('900002')] == ['샘플클라우드']
+    assert search('%') == []
+    assert search('없는종목') == []
+    assert len(search('900', limit=2)) == 2
+    assert client.get('/api/stocks', params={'limit': 31}).status_code == 422
