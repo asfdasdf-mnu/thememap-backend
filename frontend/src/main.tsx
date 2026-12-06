@@ -5,8 +5,8 @@ import { ArrowDownRight, ArrowLeft, ArrowRight, Braces, ChevronRight, CircleAler
 import { useData } from './api'
 import type { Evidence, StockDetail, Theme, ThemeDetail, ThemePage } from './api'
 import { Admin } from './admin'
-import { Market } from './market'
-import { routes, stockUrl, themeUrl } from './routes'
+import { findFeaturedStock, Market } from './market'
+import { chartUrl, routes, stockUrl, themeUrl } from './routes'
 import './style.css'
 
 const number = new Intl.NumberFormat('ko-KR')
@@ -30,7 +30,7 @@ function ThemeCard({ theme, index }: { theme: Theme; index: number }) {
   </a>
 }
 
-function Explore() {
+function Explore(marketProps: React.ComponentProps<typeof Market>) {
   const [value, setValue] = useState('')
   const [query, setQuery] = useState('')
   const [offset, setOffset] = useState(0)
@@ -41,7 +41,7 @@ function Explore() {
     setOffset(0)
   }
   return <>
-    <Market/>
+    <Market {...marketProps}/>
     <section className="explore" id="theme-list" aria-labelledby="explore-title">
       <div className="section-head market-theme-heading">
         <div><h2 id="explore-title">{query ? '테마 검색 결과' : '테마 탐색'}</h2><p>{query ? '‘' + query + '’ 검색 결과입니다.' : '관련 종목과 연관 근거를 확인하세요.'}</p></div>
@@ -72,29 +72,48 @@ function ThemeView({ id }: { id: string }) {
   return <><Back/>{error ? <Failure {...{error, retry}}/> : !data ? <Status>테마를 불러오는 중입니다…</Status> : <>
     <div className="detail-head"><span className="icon-tile"><Network size={24}/></span><h1>{data.theme.name}</h1><small>테마 ID {data.theme.id}</small><p>{data.theme.description}</p></div>
     <div className="section-head"><h2>관련 종목</h2><span className="count-tag">{data.items.length}개 종목</span></div>
-    {data.items.length ? <div className="detail-grid">{data.items.map(item => <article className="panel" key={item.code}><a className="entity-link" href={stockUrl(item.code)}><h3>{item.name}</h3><ArrowRight size={18}/></a><small>{item.code} · {item.market}</small><Source item={item}/></article>)}</div> : <Status>등록된 관련 종목이 없습니다.</Status>}
+    {data.items.length ? <div className="detail-grid">{data.items.map(item => <article className="panel" key={item.code}>
+      <a className="entity-link" href={stockUrl(item.code)}><h3>{item.name}</h3><ArrowRight size={18}/></a>
+      <small>{item.code} · {item.market}</small><Source item={item}/>
+      <ChartLink code={item.code} name={item.name}/>
+    </article>)}</div> : <Status>등록된 관련 종목이 없습니다.</Status>}
   </>}</>
 }
 
 function StockView({ code }: { code: string }) {
   const { data, error, retry } = useData<StockDetail>('/api/stocks/' + code)
   return <><Back/>{error ? <Failure {...{error, retry}}/> : !data ? <Status>종목을 불러오는 중입니다…</Status> : <>
-    <div className="detail-head"><span className="eyebrow">{data.code} · {data.market}</span><h1>{data.name}</h1><p>{data.description}</p></div>
+    <div className="detail-head"><span className="eyebrow">{data.code} · {data.market}</span><h1>{data.name}</h1><p>{data.description}</p><ChartLink code={data.code} name={data.name}/></div>
     <div className="section-head"><h2>연결 테마</h2><span className="count-tag">{data.themes.length}개 테마</span></div>
     {data.themes.length ? <div className="detail-grid">{data.themes.map(item => <article className="panel" key={item.id}><a className="entity-link" href={themeUrl(item.id)}><h3>{item.name}</h3><ArrowRight size={18}/></a><Source item={item}/></article>)}</div> : <Status>등록된 연결 테마가 없습니다.</Status>}
   </>}</>
 }
+function ChartLink({ code, name }: { code: string; name: string }) {
+  return findFeaturedStock(code) ? <a className="secondary detail-chart-link" href={chartUrl(code)} aria-label={name + ' 차트 보기'}>차트 보기</a> : null
+}
 function Back() { return <a className="back" href={routes.home}><ArrowLeft size={16}/> 테마 목록</a> }
 
 function App() {
-  const [path, setPath] = useState(window.location.hash || routes.home)
+  const [{path, focusOnRoute}, setRoute] = useState(() => ({
+    path: window.location.hash || routes.home, focusOnRoute: true,
+  }))
   useEffect(() => {
-    const update = () => { setPath(window.location.hash || routes.home); window.scrollTo(0, 0) }
+    const update = () => {
+      setRoute({path: window.location.hash || routes.home, focusOnRoute: true})
+      window.scrollTo(0, 0)
+    }
     window.addEventListener('hashchange', update)
     return () => window.removeEventListener('hashchange', update)
   }, [])
   const theme = path.match(/^#\/themes\/(\d+)$/)
   const stock = path.match(/^#\/stocks\/([A-Z0-9]{6})$/)
+  const chart = path.match(/^#\/chart\/([A-Z0-9]{6})$/)
+  const chartCode = findFeaturedStock(chart?.[1])?.code
+  function selectChart(code: string) {
+    const next = chartUrl(code)
+    window.history.replaceState(window.history.state, '', next)
+    setRoute({path: next, focusOnRoute: false})
+  }
   return <div className="shell">
     <a className="skip" href="#main" onClick={event => { event.preventDefault(); document.getElementById('main')?.focus() }}>본문으로 이동</a>
     <header><div className="frame topbar">
@@ -105,7 +124,9 @@ function App() {
       </nav>
     </div></header>
     <main className="frame" id="main" tabIndex={-1}>
-      {path === routes.home ? <Explore/> : path === routes.admin ? <Admin/> : theme ? <ThemeView id={theme[1]}/> : stock ? <StockView code={stock[1]}/> : <><Back/><Status>페이지를 찾을 수 없습니다.</Status></>}
+      {path === routes.home || chartCode ? <Explore chartCode={chartCode} focusOnRoute={focusOnRoute} onSelectChart={selectChart}/>
+        : path === routes.admin ? <Admin/> : theme ? <ThemeView id={theme[1]}/> : stock ? <StockView code={stock[1]}/>
+        : <><Back/><Status>{chart ? '이 종목의 차트는 제공되지 않습니다.' : '페이지를 찾을 수 없습니다.'}</Status></>}
     </main>
     <footer><div className="frame footer"><div><strong>ThemeMap</strong><p>테마 연결은 사업 근거를 바탕으로 한 프로젝트 분류이며 투자 추천이 아닙니다.</p></div><a href="/docs"><Braces size={16}/> API 문서 <ExternalLink size={12}/></a></div></footer>
   </div>

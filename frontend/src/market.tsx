@@ -11,6 +11,7 @@ const featured = [
   { code: '005380', name: '현대차', market: 'KOSPI', base: 216500, move: 0.72 },
   { code: '035420', name: 'NAVER', market: 'KOSPI', base: 204000, move: -0.34 },
 ]
+export const findFeaturedStock = (code?: string) => featured.find(stock => stock.code === code)
 const pilotCodes = new Set(['005930', '000660'])
 type Candle = { open: number; high: number; low: number; close: number; volume: number; timestamp?: string }
 type MinuteSeries = { status: 'disabled' | 'empty' | 'ready'; candles: Candle[]; fetched_at: string | null }
@@ -302,8 +303,12 @@ function StockThemes({ stock }: { stock: Featured }) {
   </section>
 }
 
-export function Market() {
-  const [selected, select] = useState(featured[0])
+export function Market({ chartCode, focusOnRoute, onSelectChart }: {
+  chartCode?: string
+  focusOnRoute: boolean
+  onSelectChart: (code: string) => void
+}) {
+  const selected = findFeaturedStock(chartCode) ?? featured[0]
   const [period, setPeriod] = useState<Period>('1분')
   const [input, setInput] = useState('')
   const [query, setQuery] = useState('')
@@ -330,12 +335,15 @@ export function Market() {
   useEffect(() => {
     if (query || !moveToChart.current) return
     moveToChart.current = false
-    chartTitle.current?.focus({preventScroll: true})
-    chartTitle.current?.scrollIntoView({block: 'start'})
+    focusChartHeading(chartTitle.current)
   }, [query])
 
+  useEffect(() => {
+    if (focusOnRoute && chartCode) focusChartHeading(chartTitle.current)
+  }, [chartCode, focusOnRoute])
+
   function choose(stock: Featured) {
-    select(stock)
+    onSelectChart(stock.code)
     setQuery('')
   }
   function openSearchChart(stock: Featured) {
@@ -373,7 +381,7 @@ export function Market() {
       {lookup.query === query && lookup.error && <p role="alert">등록 종목을 불러오지 못했습니다.</p>}
       {lookup.query === query && !lookup.error && !results.length && <p>검색 결과가 없습니다.</p>}
       {results.map(item => {
-        const chartStock = featured.find(stock => stock.code === item.code)
+        const chartStock = findFeaturedStock(item.code)
         const registered = databaseMatches.some(stock => stock.code === item.code)
         return <div className="market-result" key={item.code}>
           <span><strong>{item.name}</strong> <small>{item.code} · {item.market}</small>
@@ -432,4 +440,9 @@ export function Market() {
     </div>
     <StockThemes stock={selected}/>
   </section>
+}
+
+function focusChartHeading(heading: HTMLHeadingElement | null) {
+  heading?.focus({preventScroll: true})
+  heading?.scrollIntoView({block: 'start'})
 }

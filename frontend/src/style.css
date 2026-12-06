@@ -52,6 +52,7 @@ h2{font-size:24px;letter-spacing:-.05em}
 .detail-head{padding:25px 0 27px}
 .detail-head h1{font-size:clamp(33px,5vw,52px);letter-spacing:-.075em;margin:8px 0}
 .detail-head p{color:var(--muted)}
+.detail-chart-link{margin-top:12px}
 .detail-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 .entity-link{color:var(--green);margin-bottom:4px}
 .entity-link:hover{text-decoration:underline}
