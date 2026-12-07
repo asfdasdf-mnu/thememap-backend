@@ -9,14 +9,16 @@
 ## 발표 전 준비
 
 1. GitHub Desktop에서 **Fetch origin → Pull origin**을 누른다. 실행 중인 서버가 있으면 종료한다.
-2. 처음 한 번만 프로젝트 폴더의 명령 프롬프트에서 아래 명령으로 빈 양식을 복사하고 OpenAI API 키를 저장한다. `.env.ai`의 값은 Git에 포함되지 않는다. KIS를 쓰는 경우 기존 `.env.kis`는 같은 위치에 둔다.
+2. 처음 한 번만 프로젝트 폴더의 명령 프롬프트에서 아래 명령으로 빈 양식을 복사하고 AI 서비스 인증키를 저장한다. `.env.ai`의 값은 Git에 포함되지 않는다. KIS를 쓰는 경우 기존 `.env.kis`는 같은 위치에 둔다.
 
    ```bat
    copy /-Y .env.ai.example .env.ai
    notepad .env.ai
    ```
 
-   파일의 `OPENAI_API_KEY=` 뒤에 발급받은 값을 입력한다. AI 분석은 버튼을 누를 때만 OpenAI API를 호출한다.
+   Hugging Face를 사용하려면 `AI_PROVIDER=huggingface`와 `HF_TOKEN=`을 설정한다. 토큰에는 **Make calls to Inference Providers** 권한이 필요하다. ThemeMap은 **Qwen3-VL-8B-Instruct**를 호출한다. 호스팅 호출에는 Hugging Face 크레딧 또는 사용료가 적용될 수 있다. [토큰 발급](https://huggingface.co/settings/tokens) · [모델](https://huggingface.co/Qwen/Qwen3-VL-8B-Instruct) · [사용료 안내](https://huggingface.co/docs/inference-providers/pricing)
+
+   OpenAI를 사용하려면 `AI_PROVIDER=openai`와 `OPENAI_API_KEY=`를 설정한다. 기존 파일에 `AI_PROVIDER`가 없으면 OpenAI 설정을 사용한다. 버튼을 누를 때만 선택한 AI 서비스를 호출한다.
 
 3. 프로젝트 폴더에서 `start-demo.cmd semiconductor`를 실행하고 시연할 두 버튼을 미리 눌러본다. KIS 설정 없이도 예시 차트와 실제 사업보고서 근거를 조합해 멀티모달 시연을 할 수 있다. **예시 차트**라는 화면 표기를 함께 보여준다. 실시간 시세 차트로 분석을 요청하면 그 차트 이미지와 화면 구간 수치가 외부 모델에 전달된다. 시연용 데이터의 이용 범위에 맞춰 화면을 선택한다. [ThemeMap 열기](http://127.0.0.1:8000/explore/)
 

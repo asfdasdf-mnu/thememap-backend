@@ -16,6 +16,7 @@ PNG = ('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0
 
 @pytest.fixture
 def app(monkeypatch, tmp_path):
+    monkeypatch.setenv('AI_PROVIDER', 'openai')
     monkeypatch.setenv('OPENAI_API_KEY', 'test-only-key')
     app = create_app(f'sqlite:///{tmp_path / "analysis.db"}')
     prepare_demo(app.state.engine)
@@ -113,3 +114,47 @@ def test_missing_key_bad_image_and_remote_origin_do_not_call_model(monkeypatch, 
     prepare_demo(missing_key_app.state.engine)
     with local(missing_key_app) as client:
         assert client.post(URL, json={'code': '005930'}).status_code == 503
+
+
+@pytest.mark.parametrize('with_chart', [False, True])
+def test_huggingface_uses_qwen_with_the_same_source_checks(monkeypatch, tmp_path, with_chart):
+    monkeypatch.delenv('AI_PROVIDER', raising=False)
+    monkeypatch.delenv('HF_TOKEN', raising=False)
+    config = tmp_path / '.env.ai'
+    config.write_text('AI_PROVIDER=huggingface\nHF_TOKEN=test-hf-token\n', encoding='utf-8')
+    monkeypatch.setattr(chart_analysis, 'AI_ENV_FILE', config)
+    app = create_app(f'sqlite:///{tmp_path / "hf.db"}')
+    prepare_demo(app.state.engine)
+
+    def handle(request):
+        assert str(request.url) == chart_analysis.HF_CHAT_URL
+        assert request.headers['Authorization'] == 'Bearer test-hf-token'
+        payload = json.loads(request.content)
+        assert payload['model'] == 'Qwen/Qwen3-VL-8B-Instruct'
+        assert payload['response_format']['json_schema']['strict'] is True
+        system, user = payload['messages']
+        assert system['role'] == 'system'
+        text, *images = user['content']
+        assert text['type'] == 'text'
+        source, = json.loads(text['text'])['registered_theme_evidence']
+        assert source['theme_name'] == '반도체'
+        assert images == ([{'type': 'image_url', 'image_url': {'url': PNG}}] if with_chart else [])
+        return httpx.Response(200, json={'choices': [{'finish_reason': 'stop', 'message': {
+            'content': json.dumps({
+                'chart_observation': '예시 차트의 상승 봉을 확인했습니다.' if with_chart else None,
+                'theme_notes': [{'theme_id': source['theme_id'], 'explanation': '메모리를 제조합니다.'}],
+                'limitation': '등록된 사업 근거를 요약했습니다.',
+            }),
+        }}]})
+
+    mock_provider(monkeypatch, handle)
+    body = {'code': '000660'}
+    if with_chart:
+        body['chart'] = {'chart_png': PNG, 'period': '일봉', 'sample': True, 'closes': [1000]}
+    with local(app) as client:
+        response = client.post(URL, json=body)
+    assert response.status_code == 200
+    result = response.json()
+    assert result['model'] == chart_analysis.HF_MODEL
+    assert result['sources'][0]['source_url'].startswith('https://kind.krx.co.kr/')
+    assert (result['chart_observation'] is not None) == with_chart

@@ -46,7 +46,7 @@ export function StockAnalysisPanel({code, capture}: {code: string; capture?: () 
     } catch (failure) {
       if (controller.signal.aborted) return
       const status = failure instanceof HttpError ? failure.status : 0
-      setError(status === 503 ? 'AI 분석을 사용하려면 서버의 .env.ai에 OpenAI API 키를 설정해 주세요.'
+      setError(status === 503 ? 'AI 분석을 사용하려면 서버의 .env.ai에 AI 서비스와 인증키를 설정해 주세요.'
         : status === 429 ? '다른 분석이 진행 중입니다. 완료된 뒤 다시 시도해 주세요.'
         : 'AI 설명을 가져오지 못했습니다. 잠시 후 다시 시도해 주세요.')
     } finally {
@@ -66,7 +66,7 @@ export function StockAnalysisPanel({code, capture}: {code: string; capture?: () 
         {capture ? '차트와 근거 분석' : '연결 근거 설명'}
       </button>
     </div>
-    <p className="stock-analysis-meta">{capture ? '현재 차트 이미지와 등록 근거를 OpenAI에 보냅니다.' : '등록된 연결 근거를 OpenAI에 보냅니다.'}</p>
+    <p className="stock-analysis-meta">{capture ? '현재 차트 이미지와 등록 근거를 설정된 AI 서비스에 보냅니다.' : '등록된 연결 근거를 설정된 AI 서비스에 보냅니다.'}</p>
     <div className="stock-analysis-status" role="status">{loading ? 'AI가 연결 근거를 정리하고 있습니다…' : analysis ? '분석이 완료되었습니다.' : ''}</div>
     {error && <p role="alert">{error}</p>}
     {analysis && <div className="stock-analysis-result">
