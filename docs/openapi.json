@@ -461,6 +461,47 @@
         }
       }
     },
+    "/api/analysis/stock": {
+      "post": {
+        "tags": [
+          "AI 분석"
+        ],
+        "summary": "Analyze Stock",
+        "operationId": "analyze_stock_api_analysis_stock_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnalysisInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockAnalysis"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "tags": [
@@ -696,6 +737,157 @@
   },
   "components": {
     "schemas": {
+      "AnalysisInput": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[A-Z0-9]{6}$",
+            "title": "Code"
+          },
+          "chart": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChartInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "title": "AnalysisInput"
+      },
+      "AnalysisSource": {
+        "properties": {
+          "theme_id": {
+            "type": "integer",
+            "title": "Theme Id"
+          },
+          "theme_name": {
+            "type": "string",
+            "title": "Theme Name"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "source_title": {
+            "type": "string",
+            "title": "Source Title"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url"
+          },
+          "is_sample": {
+            "type": "boolean",
+            "title": "Is Sample"
+          }
+        },
+        "type": "object",
+        "required": [
+          "theme_id",
+          "theme_name",
+          "reason",
+          "source_title",
+          "source_url",
+          "is_sample"
+        ],
+        "title": "AnalysisSource"
+      },
+      "ChartInput": {
+        "properties": {
+          "period": {
+            "type": "string",
+            "enum": [
+              "1분",
+              "5분",
+              "일봉"
+            ],
+            "title": "Period"
+          },
+          "sample": {
+            "type": "boolean",
+            "title": "Sample"
+          },
+          "chart_png": {
+            "type": "string",
+            "maxLength": 560000,
+            "minLength": 60,
+            "title": "Chart Png"
+          },
+          "closes": {
+            "items": {
+              "type": "integer",
+              "maximum": 1000000000.0,
+              "exclusiveMinimum": 0.0
+            },
+            "type": "array",
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Closes"
+          },
+          "last_candle_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Candle At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "period",
+          "sample",
+          "chart_png",
+          "closes"
+        ],
+        "title": "ChartInput"
+      },
+      "ChartStats": {
+        "properties": {
+          "candle_count": {
+            "type": "integer",
+            "title": "Candle Count"
+          },
+          "first_close": {
+            "type": "integer",
+            "title": "First Close"
+          },
+          "last_close": {
+            "type": "integer",
+            "title": "Last Close"
+          },
+          "close_change_pct": {
+            "type": "number",
+            "title": "Close Change Pct"
+          }
+        },
+        "type": "object",
+        "required": [
+          "candle_count",
+          "first_close",
+          "last_close",
+          "close_change_pct"
+        ],
+        "title": "ChartStats"
+      },
       "DailySeries": {
         "properties": {
           "status": {
@@ -1066,6 +1258,64 @@
         ],
         "title": "RelatedTheme"
       },
+      "StockAnalysis": {
+        "properties": {
+          "chart_observation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chart Observation"
+          },
+          "theme_notes": {
+            "items": {
+              "$ref": "#/components/schemas/ThemeNote"
+            },
+            "type": "array",
+            "title": "Theme Notes"
+          },
+          "limitation": {
+            "type": "string",
+            "title": "Limitation"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "stats": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChartStats"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/AnalysisSource"
+            },
+            "type": "array",
+            "title": "Sources"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "chart_observation",
+          "theme_notes",
+          "limitation",
+          "model",
+          "stats",
+          "sources"
+        ],
+        "title": "StockAnalysis"
+      },
       "StockCreate": {
         "properties": {
           "name": {
@@ -1249,6 +1499,25 @@
           "offset"
         ],
         "title": "ThemeList"
+      },
+      "ThemeNote": {
+        "properties": {
+          "theme_id": {
+            "type": "integer",
+            "title": "Theme Id"
+          },
+          "explanation": {
+            "type": "string",
+            "title": "Explanation"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "theme_id",
+          "explanation"
+        ],
+        "title": "ThemeNote"
       },
       "ThemeOut": {
         "properties": {

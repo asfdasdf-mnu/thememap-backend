@@ -1,0 +1,115 @@
+import json
+
+import httpx
+from fastapi.testclient import TestClient
+import pytest
+
+from app import chart_analysis
+from app.main import create_app
+from app.semiconductor_demo import prepare_demo
+
+
+URL = '/api/analysis/stock'
+PNG = ('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lE'
+       'QVR42mP8/x8AAwMCAO+/p1sAAAAASUVORK5CYII=')
+
+
+@pytest.fixture
+def app(monkeypatch, tmp_path):
+    monkeypatch.setenv('OPENAI_API_KEY', 'test-only-key')
+    app = create_app(f'sqlite:///{tmp_path / "analysis.db"}')
+    prepare_demo(app.state.engine)
+    return app
+
+
+def provider_response(model_output):
+    return httpx.Response(200, json={
+        'status': 'completed',
+        'output': [{'type': 'message', 'content': [
+            {'type': 'output_text', 'text': json.dumps(model_output)},
+        ]}],
+    })
+
+
+def mock_provider(monkeypatch, handle):
+    client = httpx.Client
+    monkeypatch.setattr(chart_analysis.httpx, 'Client',
+                        lambda **kwargs: client(transport=httpx.MockTransport(handle), **kwargs))
+
+
+def local(app):
+    return TestClient(app, base_url='http://127.0.0.1:8000', client=('127.0.0.1', 50000))
+
+
+def test_analysis_sends_chart_and_registered_evidence_then_resolves_source(monkeypatch, app):
+    def handle(request):
+        assert str(request.url) == chart_analysis.RESPONSES_URL
+        assert request.headers['Authorization'] == 'Bearer test-only-key'
+        payload = json.loads(request.content)
+        assert payload['store'] is False
+        assert payload['text']['format']['strict'] is True
+        text, image = payload['input'][0]['content']
+        assert image == {'type': 'input_image', 'image_url': PNG, 'detail': 'high'}
+        context = json.loads(text['text'])
+        assert context['chart_context']['computed_close_stats']['close_change_pct'] == 10
+        assert context['chart_context']['is_sample'] is True
+        source, = context['registered_theme_evidence']
+        assert source['theme_name'] == '반도체'
+        assert 'DS 부문' in source['reason']
+        assert 'source_url' not in source
+        return provider_response({
+            'chart_observation': '예시 차트의 끝부분에 상승 봉이 있습니다.',
+            'theme_notes': [{'theme_id': source['theme_id'], 'explanation': '칩을 설계하고 생산합니다.'}],
+            'limitation': '테마 근거와 가격 움직임의 관계는 확인할 수 없습니다.',
+        })
+
+    mock_provider(monkeypatch, handle)
+    with local(app) as client:
+        result = client.post(URL, json={'code': '005930', 'chart': {
+            'chart_png': PNG, 'period': '일봉', 'sample': True, 'closes': [70000, 77000],
+        }})
+    assert result.status_code == 200
+    data = result.json()
+    assert data['stats']['last_close'] == 77000
+    assert data['theme_notes'][0]['explanation'] == '칩을 설계하고 생산합니다.'
+    assert data['sources'][0]['source_url'].startswith('https://images.samsung.com/')
+
+
+def test_text_mode_rejects_model_invented_source_and_does_not_send_image(monkeypatch, app):
+    calls = []
+
+    def handle(request):
+        content = json.loads(request.content)['input'][0]['content']
+        calls.append(content)
+        return provider_response({
+            'chart_observation': None,
+            'theme_notes': [{'theme_id': 999 if len(calls) == 1 else 1, 'explanation': '메모리를 생산합니다.'}],
+            'limitation': '등록 근거 범위의 설명입니다.',
+        })
+
+    mock_provider(monkeypatch, handle)
+    with local(app) as client:
+        assert client.post(URL, json={'code': '035420'}).status_code == 404
+        assert client.post(URL, json={'code': '000660'}).status_code == 502
+        response = client.post(URL, json={'code': '000660'})
+        assert response.status_code == 200
+        assert response.json()['stats'] is None
+    assert len(calls) == 2
+    assert all([part['type'] for part in content] == ['input_text'] for content in calls)
+
+
+def test_missing_key_bad_image_and_remote_origin_do_not_call_model(monkeypatch, tmp_path, app):
+    def handle(_request):
+        pytest.fail('The model must not be called')
+
+    mock_provider(monkeypatch, handle)
+    with local(app) as client:
+        assert client.post(URL, json={'code': '005930'}, headers={'Origin': 'https://example.com'}).status_code == 403
+        assert client.post(URL, json={'code': '005930', 'chart': {
+            'chart_png': 'https://example.com/' * 5, 'period': '일봉', 'sample': True, 'closes': [1],
+        }}).status_code == 422
+    monkeypatch.setenv('OPENAI_API_KEY', '')
+    missing_key_app = create_app(f'sqlite:///{tmp_path / "missing.db"}')
+    prepare_demo(missing_key_app.state.engine)
+    with local(missing_key_app) as client:
+        assert client.post(URL, json={'code': '005930'}).status_code == 503

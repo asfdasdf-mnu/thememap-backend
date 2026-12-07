@@ -7,6 +7,7 @@ import type { Evidence, StockDetail, Theme, ThemeDetail, ThemePage } from './api
 import { Admin } from './admin'
 import { findFeaturedStock, Market } from './market'
 import { chartUrl, routes, stockUrl, themeUrl } from './routes'
+import { StockAnalysisPanel } from './stock-analysis'
 import './style.css'
 
 const number = new Intl.NumberFormat('ko-KR')
@@ -86,6 +87,7 @@ function StockView({ code }: { code: string }) {
     <div className="detail-head"><span className="eyebrow">{data.code} · {data.market}</span><h1>{data.name}</h1><p>{data.description}</p><ChartLink code={data.code} name={data.name}/></div>
     <div className="section-head"><h2>연결 테마</h2><span className="count-tag">{data.themes.length}개 테마</span></div>
     {data.themes.length ? <div className="detail-grid">{data.themes.map(item => <article className="panel" key={item.id}><a className="entity-link" href={themeUrl(item.id)}><h3>{item.name}</h3><ArrowRight size={18}/></a><Source item={item}/></article>)}</div> : <Status>등록된 연결 테마가 없습니다.</Status>}
+    {data.themes.length > 0 && <StockAnalysisPanel key={data.code} code={data.code}/>}
   </>}</>
 }
 function ChartLink({ code, name }: { code: string; name: string }) {

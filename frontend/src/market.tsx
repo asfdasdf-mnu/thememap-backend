@@ -4,6 +4,8 @@ import { Activity, BarChart3, Search } from 'lucide-react'
 import { request, useData } from './api'
 import type { Stock, StockDetail } from './api'
 import { stockUrl, themeUrl } from './routes'
+import { StockAnalysisPanel } from './stock-analysis'
+import type { ChartSnapshot } from './stock-analysis'
 
 const featured = [
   { code: '005930', name: '삼성전자', market: 'KOSPI', base: 71200, move: 1.52 },
@@ -206,6 +208,21 @@ function Candles({ stock, period, data, sample, averages }: {
     value: values[index] === null ? '데이터 부족' : price(values[index]),
   }))
 
+  function captureChart(): ChartSnapshot {
+    const chart = ref.current
+    if (!chart?.width || !chart.height) throw new Error('Chart is not ready')
+    const snapshot = document.createElement('canvas')
+    const scale = Math.min(1, 1152 / chart.width, 700 / chart.height)
+    snapshot.width = Math.round(chart.width * scale)
+    snapshot.height = Math.round(chart.height * scale)
+    const graphics = snapshot.getContext('2d')!
+    graphics.fillStyle = '#fff'
+    graphics.fillRect(0, 0, snapshot.width, snapshot.height)
+    graphics.drawImage(chart, 0, 0, snapshot.width, snapshot.height)
+    return {period, sample, chart_png:snapshot.toDataURL('image/png'),
+      closes:data.map(bar => bar.close), last_candle_at:data.at(-1)?.timestamp ?? null}
+  }
+
   function selectIndex(nextIndex: number) {
     setHover(null)
     setSelection(data[nextIndex].timestamp ?? nextIndex)
@@ -365,6 +382,7 @@ function Candles({ stock, period, data, sample, averages }: {
       </div>
     </div>
     <p className="market-chart-help" id="market-chart-help">마우스, 터치 또는 방향키로 봉을 선택할 수 있습니다.</p>
+    <StockAnalysisPanel code={stock.code} capture={captureChart}/>
   </>
 }
 

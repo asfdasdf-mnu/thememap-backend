@@ -112,6 +112,19 @@ footer{border-top:1px solid var(--line);color:var(--muted)}
 .market-daily-range{margin-top:8px}
 .market-daily-range .market-chart-help{margin-top:0}
 .market-average-swatch{width:1rem;border-top:2px solid}
+.stock-analysis{margin-top:16px;background:#f7faf6}
+.stock-analysis-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 12px}
+.stock-analysis-meta,.stock-analysis-status{font-size:.875rem;color:var(--muted)}
+.stock-analysis-meta{margin-top:5px}
+.stock-analysis-status:not(:empty){margin-top:8px}
+.stock-analysis-result{display:grid;gap:14px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.stock-analysis-result h4{margin:0 0 5px;font-size:.9375rem}
+.stock-analysis-sources{display:grid;gap:12px;margin:0;padding:0;list-style:none}
+.stock-analysis-sources .badge{margin-inline-start:8px}
+.stock-analysis-link{text-decoration:underline;text-underline-offset:3px;color:var(--green);font-weight:650}
+.stock-analysis details{margin-top:4px;font-size:.875rem}
+.stock-analysis summary{cursor:pointer;color:var(--green)}
+.stock-analysis img{display:block;max-width:100%;height:auto;margin-top:6px;border:1px solid var(--line);border-radius:8px}
 .market-refresh,.market-refresh-status{display:inline-flex;align-items:center}
 .market-refresh-status{gap:7px;color:var(--muted);font-size:.875rem;white-space:nowrap}
 .market-refresh-status:not(:empty){margin-inline-start:7px}

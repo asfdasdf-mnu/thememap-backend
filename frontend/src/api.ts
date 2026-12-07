@@ -20,7 +20,7 @@ export type ThemePage = { items: Theme[]; total: number; offset: number; limit: 
 export type ThemeDetail = { theme: Theme; items: (Stock & Evidence)[] }
 export type StockDetail = Stock & { themes: (Pick<Theme, 'id' | 'name'> & Evidence)[] }
 
-class HttpError extends Error {
+export class HttpError extends Error {
   constructor(readonly status: number, message: string) {
     super(message)
   }
