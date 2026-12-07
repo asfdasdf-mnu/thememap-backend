@@ -108,6 +108,12 @@ const dailyRanges = [
   { label: '전체', limit: null },
 ] as const
 type DailyLimit = typeof dailyRanges[number]['limit']
+const averageOptions = [
+  { days: 5, color: '#087859', dashed: false },
+  { days: 20, color: '#92530e', dashed: true },
+] as const
+type AverageDays = typeof averageOptions[number]['days']
+type AverageLine = typeof averageOptions[number] & { values: (number | null)[] }
 type Featured = typeof featured[number]
 const won = new Intl.NumberFormat('ko-KR')
 const movement = (move: number) => (move >= 0 ? '+' : '') + move.toFixed(2) + '%'
@@ -172,7 +178,9 @@ function candleLabel(candle: Candle, index: number, count: number, period: Perio
   return String(9 + Math.floor(minute / 60)).padStart(2, '0') + ':' + String(minute % 60).padStart(2, '0')
 }
 
-function Candles({ stock, period, data, sample }: { stock: Featured; period: Period; data: Candle[]; sample: boolean }) {
+function Candles({ stock, period, data, sample, averages }: {
+  stock: Featured; period: Period; data: Candle[]; sample: boolean; averages: AverageLine[]
+}) {
   const ref = useRef<HTMLCanvasElement>(null)
   const [selection, setSelection] = useState<string | number | null>(null)
   const [hover, setHover] = useState<string | number | null>(null)
@@ -193,6 +201,10 @@ function Candles({ stock, period, data, sample }: { stock: Featured; period: Per
   ] as const
   const volumeLabel = sample ? '예시 거래량' : '거래량'
   const volume = won.format(Math.round(candle.volume)) + (sample ? '' : '주')
+  const averageLabels = averages.map(({ days, values }) => ({
+    label: days + '일 이동평균',
+    value: values[index] === null ? '데이터 부족' : price(values[index]),
+  }))
 
   function selectIndex(nextIndex: number) {
     setHover(null)
@@ -248,8 +260,9 @@ function Candles({ stock, period, data, sample }: { stock: Featured; period: Per
       const ctx = canvas.getContext('2d')!
       ctx.scale(ratio, ratio)
       const left = chartInset.left, right = width - chartInset.right, top = 12, bottom = height - 69
-      const min = Math.min(...data.map(c => c.low))
-      const max = Math.max(min + 1, ...data.map(c => c.high))
+      const averageValues = averages.flatMap(line => line.values.filter(value => value !== null))
+      const min = Math.min(...data.map(c => c.low), ...averageValues)
+      const max = Math.max(min + 1, ...data.map(c => c.high), ...averageValues)
       const maxVolume = Math.max(1, ...data.map(c => c.volume))
       const y = (value: number) => top + (max - value) * (bottom - top) / (max - min)
       const spacing = (right - left) / data.length
@@ -271,6 +284,31 @@ function Candles({ stock, period, data, sample }: { stock: Featured; period: Per
         ctx.fillRect(x - bar / 2, height - 26 - volumeHeight, bar, volumeHeight)
         ctx.globalAlpha = 1
       })
+      for (const line of averages) {
+        ctx.save()
+        ctx.strokeStyle = ctx.fillStyle = line.color
+        ctx.lineWidth = 1.6
+        if (line.dashed) ctx.setLineDash([5, 3])
+        ctx.beginPath()
+        let firstPoint: [number, number] | undefined
+        let points = 0
+        line.values.forEach((value, i) => {
+          if (value === null) return
+          const x = left + (i + .5) * spacing
+          const row = y(value)
+          if (points === 0) {
+            firstPoint = [x, row]
+            ctx.moveTo(x, row)
+          } else ctx.lineTo(x, row)
+          points += 1
+        })
+        if (points === 1 && firstPoint) {
+          ctx.beginPath()
+          ctx.arc(firstPoint[0], firstPoint[1], 2, 0, Math.PI * 2)
+          ctx.fill()
+        } else ctx.stroke()
+        ctx.restore()
+      }
       if (inspecting) {
         const x = left + (index + .5) * spacing
         const closeY = y(data[index].close)
@@ -301,7 +339,7 @@ function Candles({ stock, period, data, sample }: { stock: Featured; period: Per
     const observer = new ResizeObserver(draw)
     observer.observe(canvas)
     return () => observer.disconnect()
-  }, [data, period, index, inspecting, lastIndex])
+  }, [data, averages, period, index, inspecting, lastIndex])
 
   return <>
     <canvas
@@ -309,7 +347,8 @@ function Candles({ stock, period, data, sample }: { stock: Featured; period: Per
       aria-label={stock.name + ' ' + period + (sample ? ' 가상' : ' KIS') + ' 캔들 선택'}
       aria-describedby="market-chart-help"
       aria-valuemin={1} aria-valuemax={data.length} aria-valuenow={index + 1}
-      aria-valuetext={[label, ...prices.map(([name, value]) => name + ' ' + price(value)), volumeLabel + ' ' + volume].join(', ')}
+      aria-valuetext={[label, ...prices.map(([name, value]) => name + ' ' + price(value)), volumeLabel + ' ' + volume,
+        ...averageLabels.map(({label, value}) => label + ' ' + value)].join(', ')}
       onPointerMove={event => { if (event.pointerType === 'mouse') pickCandle(event, false) }}
       onPointerLeave={event => { if (event.pointerType === 'mouse') setHover(null) }}
       onPointerUp={event => { if (event.isPrimary && event.button === 0) pickCandle(event, true) }}
@@ -322,6 +361,7 @@ function Candles({ stock, period, data, sample }: { stock: Featured; period: Per
       <div className="market-ohlc">
         {prices.map(([name, value]) => <span key={name}>{name} <b>{price(value)}</b></span>)}
         <span>{volumeLabel} <b>{volume}</b></span>
+        {averageLabels.map(({label, value}) => <span key={label}>{label} <b>{value}</b></span>)}
       </div>
     </div>
     <p className="market-chart-help" id="market-chart-help">마우스, 터치 또는 방향키로 봉을 선택할 수 있습니다.</p>
@@ -355,6 +395,7 @@ export function Market({ chartCode, focusOnRoute, onSelectChart }: {
   const selected = findFeaturedStock(chartCode) ?? featured[0]
   const [period, setPeriod] = useState<Period>('1분')
   const [dailyLimit, setDailyLimit] = useState<DailyLimit>(null)
+  const [enabledAverages, setEnabledAverages] = useState<AverageDays[]>([])
   const [input, setInput] = useState('')
   const [query, setQuery] = useState('')
   const [lookup, setLookup] = useState<{query: string; items?: Stock[]; error?: boolean}>({query:''})
@@ -416,6 +457,18 @@ export function Market({ chartCode, focusOnRoute, onSelectChart }: {
   const candles = useMemo(() => (
     daily && dailyLimit !== null ? availableCandles.slice(-dailyLimit) : availableCandles
   ), [availableCandles, daily, dailyLimit])
+  const averages = useMemo<AverageLine[]>(() => {
+    if (!daily || !candles.length) return []
+    return averageOptions.filter(({days}) => enabledAverages.includes(days)).map(option => {
+      let sum = 0
+      const values = availableCandles.map(({close}, index) => {
+        sum += close
+        if (index >= option.days) sum -= availableCandles[index - option.days].close
+        return index + 1 >= option.days ? sum / option.days : null
+      })
+      return {...option, values:values.slice(-candles.length)}
+    })
+  }, [availableCandles, candles.length, daily, enabledAverages])
   const latest = candles.at(-1)
   const lastCandleLabel = latest?.timestamp ? candleLabel(latest, candles.length - 1, candles.length, period, true) : null
 
@@ -496,8 +549,17 @@ export function Market({ chartCode, focusOnRoute, onSelectChart }: {
         </div>
         <span className="market-chart-help" role="status">전체 {availableCandles.length}개 중 {candles.length}개 표시</span>
       </div>}
+      {daily && availableCandles.length > 0 && <div className="segmented market-controls" role="group" aria-label="일봉 이동평균선">
+        {averageOptions.map(({days, color, dashed}) => <button key={days} type="button" className="secondary"
+          aria-label={days + '일 이동평균선'} aria-pressed={enabledAverages.includes(days)}
+          onClick={() => setEnabledAverages(previous => previous.includes(days)
+            ? previous.filter(value => value !== days) : [...previous, days])}>
+          <span className="market-average-swatch" aria-hidden="true" style={{borderColor:color, borderTopStyle:dashed ? 'dashed' : 'solid'}}/>
+          {days}일선
+        </button>)}
+      </div>}
       {latest ? <>
-        <Candles key={selected.code + period + sample + (daily ? dailyLimit : '')} stock={selected} period={period} data={candles} sample={sample}/>
+        <Candles key={selected.code + period + sample + (daily ? dailyLimit : '')} stock={selected} period={period} data={candles} sample={sample} averages={averages}/>
         {lastCandleLabel && actual?.fetched_at && <p className="market-caption">마지막 봉 {lastCandleLabel} · 조회 {fetchTime.format(new Date(actual.fetched_at))} (한국 시간)</p>}
         {currentSeries?.error && <p className="market-caption" role="status">갱신에 실패했습니다. 마지막으로 받은 시세를 표시합니다.</p>}
       </> : <p className="market-caption" role={currentSeries?.error ? 'alert' : 'status'}>{currentSeries?.error

@@ -111,6 +111,7 @@ footer{border-top:1px solid var(--line);color:var(--muted)}
 .market-controls .secondary{padding:5px 9px;font-size:12px}
 .market-daily-range{margin-top:8px}
 .market-daily-range .market-chart-help{margin-top:0}
+.market-average-swatch{width:1rem;border-top:2px solid}
 .market-refresh,.market-refresh-status{display:inline-flex;align-items:center}
 .market-refresh-status{gap:7px;color:var(--muted);font-size:.875rem;white-space:nowrap}
 .market-refresh-status:not(:empty){margin-inline-start:7px}
