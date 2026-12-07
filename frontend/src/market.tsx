@@ -13,7 +13,7 @@ const featured = [
 ]
 export const findFeaturedStock = (code?: string) => featured.find(stock => stock.code === code)
 const pilotCodes = new Set(['005930', '000660'])
-type Candle = { open: number; high: number; low: number; close: number; volume: number; timestamp?: string }
+type Candle = { open: number; high: number; low: number; close: number; volume: number; timestamp?: string; inProgress?: boolean }
 type MinuteSeries = { status: 'disabled' | 'empty' | 'ready'; candles: Candle[]; fetched_at: string | null }
 type FeaturedQuote = {
   code: string
@@ -123,6 +123,36 @@ function makeCandles(stock: Featured, period: Period): Candle[] {
 
 const chartInset = { left: 6, right: 67 }
 
+function aggregateFiveMinutes(series: MinuteSeries): Candle[] {
+  const interval = 5 * 60 * 1000
+  const observedAt = series.fetched_at ? Date.parse(series.fetched_at) : 0
+  // The minute endpoint returns unique, ascending timestamps. KST aligns with UTC on five-minute boundaries.
+  const buckets = new Map<number, Candle[]>()
+  for (const candle of series.candles) {
+    if (!candle.timestamp) continue
+    const start = Math.floor(Date.parse(candle.timestamp) / interval) * interval
+    const minutes = buckets.get(start)
+    if (minutes) minutes.push(candle)
+    else buckets.set(start, [candle])
+  }
+  const result: Candle[] = []
+  for (const [start, minutes] of buckets) {
+    const inProgress = start <= observedAt && observedAt < start + interval
+    // Only the current bucket may be partial. Older partial buckets can result from the API window or a gap.
+    if (minutes.length !== 5 && !inProgress) continue
+    result.push({
+      timestamp: new Date(start).toISOString(),
+      open: minutes[0].open,
+      high: Math.max(...minutes.map(candle => candle.high)),
+      low: Math.min(...minutes.map(candle => candle.low)),
+      close: minutes[minutes.length - 1].close,
+      volume: minutes.reduce((total, candle) => total + candle.volume, 0),
+      inProgress,
+    })
+  }
+  return result
+}
+
 function candleLabel(candle: Candle, index: number, count: number, period: Period, includeDate = false) {
   if (candle.timestamp) {
     const time = new Date(candle.timestamp)
@@ -145,7 +175,7 @@ function Candles({ stock, period, data, sample }: { stock: Featured; period: Per
   const inspecting = selectedIndex >= 0 && selectedIndex <= lastIndex
   const index = inspecting ? selectedIndex : lastIndex
   const candle = data[index]
-  const label = candleLabel(candle, index, data.length, period, true)
+  const label = candleLabel(candle, index, data.length, period, true) + (candle.inProgress ? ' · 진행 중' : '')
   const prices = [
     ['시가', candle.open],
     ['고가', candle.high],
@@ -315,7 +345,7 @@ export function Market({ chartCode, focusOnRoute, onSelectChart }: {
   const [lookup, setLookup] = useState<{query: string; items?: Stock[]; error?: boolean}>({query:''})
   const chartTitle = useRef<HTMLHeadingElement>(null)
   const moveToChart = useRef(false)
-  const minuteCode = period === '1분' && pilotCodes.has(selected.code) ? selected.code : ''
+  const minuteCode = period !== '일봉' && pilotCodes.has(selected.code) ? selected.code : ''
   const minutePath = minuteCode ? '/api/market/' + minuteCode + '/minutes' : ''
   const { current: currentSeries, refresh } = useMarketQuery<MinuteSeries>(minutePath, 5000)
   const { current: currentQuotes } = useMarketQuery<FeaturedQuotes>('/api/market/featured/quotes', 15000)
@@ -363,7 +393,11 @@ export function Market({ chartCode, focusOnRoute, onSelectChart }: {
   const demoCandles = useMemo(() => makeCandles(selected, period), [selected, period])
   const sample = !minuteCode || currentSeries?.data?.status === 'disabled'
   const actual = currentSeries?.data
-  const candles = sample ? demoCandles : actual?.candles ?? []
+  const liveCandles = useMemo(() => {
+    if (!actual) return []
+    return period === '5분' ? aggregateFiveMinutes(actual) : actual.candles
+  }, [actual, period])
+  const candles = sample ? demoCandles : liveCandles
   const latest = candles.at(-1)
   const timestamp = latest?.timestamp ? new Date(latest.timestamp) : null
 
@@ -425,18 +459,20 @@ export function Market({ chartCode, focusOnRoute, onSelectChart }: {
         : currentQuotes?.data && 'KIS 조회 시각은 한국 시간으로 표시합니다.'}</p>
     </section>
     <div className="panel market-chart" id="market-chart">
-      <div className="market-heading"><div><span className="market-tag">{sample ? '가상 시세' : 'KIS · 당일 1분봉'}</span><h2 ref={chartTitle} tabIndex={-1}>{selected.name}</h2><small>{selected.code} · {selected.market}</small></div><BarChart3 size={21} aria-hidden="true"/></div>
+      <div className="market-heading"><div><span className="market-tag">{sample ? '가상 시세' : 'KIS · 당일 ' + period + '봉'}</span><h2 ref={chartTitle} tabIndex={-1}>{selected.name}</h2><small>{selected.code} · {selected.market}</small></div><BarChart3 size={21} aria-hidden="true"/></div>
       {latest && <div className="market-price"><strong>{price(latest.close)}</strong>{sample && <span className={selected.move >= 0 ? 'market-up' : 'market-down'}>{movement(selected.move)}</span>}</div>}
       <div className="market-heading market-controls"><div className="segmented" aria-label="봉 간격">{periods.map(value => <button key={value} className="secondary" aria-pressed={period === value} onClick={() => setPeriod(value)}>{value}</button>)}</div>
         {!sample && <button type="button" className="secondary" disabled={!currentSeries || currentSeries.loading} onClick={refresh}>시세 다시 조회</button>}
       </div>
+      {!sample && period === '5분' && <p className="market-chart-help">최근 1분봉을 5분 단위로 묶습니다. 지난 구간은 1분봉이 5개 모두 있을 때 표시합니다.</p>}
       {latest ? <>
         <Candles key={selected.code + period + sample} stock={selected} period={period} data={candles} sample={sample}/>
         {timestamp && actual?.fetched_at && <p className="market-caption">마지막 봉 {marketDate.format(timestamp)} {marketTime.format(timestamp)} · 조회 {fetchTime.format(new Date(actual.fetched_at))} (한국 시간)</p>}
         {currentSeries?.error && <p className="market-caption" role="status">갱신에 실패했습니다. 마지막으로 받은 시세를 표시합니다.</p>}
       </> : <p className="market-caption" role={currentSeries?.error ? 'alert' : 'status'}>{currentSeries?.error
         ? 'KIS 시세를 불러오지 못했습니다. 서버의 인증 설정을 확인한 뒤 다시 조회해 주세요.'
-        : actual?.status === 'empty' ? '오늘 조회된 1분봉이 없습니다.' : '당일 1분봉을 불러오는 중입니다…'}</p>}
+        : actual?.status === 'empty' ? '오늘 조회된 1분봉이 없습니다.'
+        : actual?.status === 'ready' ? '5분봉을 만들 수 있는 1분봉이 없습니다.' : '당일 ' + period + '봉을 불러오는 중입니다…'}</p>}
     </div>
     <StockThemes stock={selected}/>
   </section>
