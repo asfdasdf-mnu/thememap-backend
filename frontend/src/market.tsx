@@ -185,6 +185,8 @@ function Candles({ stock, period, data, sample }: { stock: Featured; period: Per
     ['저가', candle.low],
     ['종가', candle.close],
   ] as const
+  const volumeLabel = sample ? '예시 거래량' : '거래량'
+  const volume = won.format(Math.round(candle.volume)) + (sample ? '' : '주')
 
   function selectIndex(nextIndex: number) {
     setHover(null)
@@ -301,7 +303,7 @@ function Candles({ stock, period, data, sample }: { stock: Featured; period: Per
       aria-label={stock.name + ' ' + period + (sample ? ' 가상' : ' KIS') + ' 캔들 선택'}
       aria-describedby="market-chart-help"
       aria-valuemin={1} aria-valuemax={data.length} aria-valuenow={index + 1}
-      aria-valuetext={[label, ...prices.map(([name, value]) => name + ' ' + price(value))].join(', ')}
+      aria-valuetext={[label, ...prices.map(([name, value]) => name + ' ' + price(value)), volumeLabel + ' ' + volume].join(', ')}
       onPointerMove={event => { if (event.pointerType === 'mouse') pickCandle(event, false) }}
       onPointerLeave={event => { if (event.pointerType === 'mouse') setHover(null) }}
       onPointerUp={event => { if (event.isPrimary && event.button === 0) pickCandle(event, true) }}
@@ -311,7 +313,10 @@ function Candles({ stock, period, data, sample }: { stock: Featured; period: Per
     <div className="market-candle-detail">
       <strong>{inspecting ? '선택한 봉' : '최근 봉'} · {label}</strong>
       {selection !== null && <button type="button" className="secondary" onClick={() => { showLatest(); ref.current?.focus() }}>최근 봉으로</button>}
-      <div className="market-ohlc">{prices.map(([name, value]) => <span key={name}>{name} <b>{price(value)}</b></span>)}</div>
+      <div className="market-ohlc">
+        {prices.map(([name, value]) => <span key={name}>{name} <b>{price(value)}</b></span>)}
+        <span>{volumeLabel} <b>{volume}</b></span>
+      </div>
     </div>
     <p className="market-chart-help" id="market-chart-help">마우스, 터치 또는 방향키로 봉을 선택할 수 있습니다.</p>
   </>
@@ -465,7 +470,12 @@ export function Market({ chartCode, focusOnRoute, onSelectChart }: {
       <div className="market-heading"><div><span className="market-tag">{sample ? '가상 시세' : daily ? 'KIS · 일봉' : 'KIS · 당일 ' + period + '봉'}</span><h2 ref={chartTitle} tabIndex={-1}>{selected.name}</h2><small>{selected.code} · {selected.market}</small></div><BarChart3 size={21} aria-hidden="true"/></div>
       {latest && <div className="market-price"><strong>{price(latest.close)}</strong>{sample && <span className={selected.move >= 0 ? 'market-up' : 'market-down'}>{movement(selected.move)}</span>}</div>}
       <div className="market-heading market-controls"><div className="segmented" aria-label="봉 간격">{periods.map(value => <button key={value} className="secondary" aria-pressed={period === value} onClick={() => setPeriod(value)}>{value}</button>)}</div>
-        {!sample && <button type="button" className="secondary" disabled={!currentSeries || currentSeries.loading} onClick={refresh}>시세 다시 조회</button>}
+        {!sample && <div className="market-refresh">
+          <button type="button" className="secondary" disabled={!currentSeries || currentSeries.loading} onClick={refresh}>시세 다시 조회</button>
+          <span className="market-refresh-status" role="status">
+            {currentSeries?.loading && <><span className="market-refresh-spinner" aria-hidden="true"/>조회 중…</>}
+          </span>
+        </div>}
       </div>
       {!sample && period === '5분' && <p className="market-chart-help">최근 1분봉을 5분 단위로 묶습니다. 지난 구간은 1분봉이 5개 모두 있을 때 표시합니다.</p>}
       {!sample && daily && <p className="market-chart-help">최근 최대 100거래일 · 원주가 기준. 오늘 봉은 장중에 바뀔 수 있습니다.</p>}
