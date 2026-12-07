@@ -102,6 +102,12 @@ function useMarketQuery<T extends {status: 'disabled' | 'empty' | 'ready'}>(path
 
 const periods = ['1분', '5분', '일봉'] as const
 type Period = typeof periods[number]
+const dailyRanges = [
+  { label: '20거래일', limit: 20 },
+  { label: '60거래일', limit: 60 },
+  { label: '전체', limit: null },
+] as const
+type DailyLimit = typeof dailyRanges[number]['limit']
 type Featured = typeof featured[number]
 const won = new Intl.NumberFormat('ko-KR')
 const movement = (move: number) => (move >= 0 ? '+' : '') + move.toFixed(2) + '%'
@@ -348,6 +354,7 @@ export function Market({ chartCode, focusOnRoute, onSelectChart }: {
 }) {
   const selected = findFeaturedStock(chartCode) ?? featured[0]
   const [period, setPeriod] = useState<Period>('1분')
+  const [dailyLimit, setDailyLimit] = useState<DailyLimit>(null)
   const [input, setInput] = useState('')
   const [query, setQuery] = useState('')
   const [lookup, setLookup] = useState<{query: string; items?: Stock[]; error?: boolean}>({query:''})
@@ -405,7 +412,10 @@ export function Market({ chartCode, focusOnRoute, onSelectChart }: {
     if (!actual) return []
     return period === '5분' ? aggregateFiveMinutes(actual) : actual.candles
   }, [actual, period])
-  const candles = sample ? demoCandles : liveCandles
+  const availableCandles = sample ? demoCandles : liveCandles
+  const candles = useMemo(() => (
+    daily && dailyLimit !== null ? availableCandles.slice(-dailyLimit) : availableCandles
+  ), [availableCandles, daily, dailyLimit])
   const latest = candles.at(-1)
   const lastCandleLabel = latest?.timestamp ? candleLabel(latest, candles.length - 1, candles.length, period, true) : null
 
@@ -479,8 +489,15 @@ export function Market({ chartCode, focusOnRoute, onSelectChart }: {
       </div>
       {!sample && period === '5분' && <p className="market-chart-help">최근 1분봉을 5분 단위로 묶습니다. 지난 구간은 1분봉이 5개 모두 있을 때 표시합니다.</p>}
       {!sample && daily && <p className="market-chart-help">최근 최대 100거래일 · 원주가 기준. 오늘 봉은 장중에 바뀔 수 있습니다.</p>}
+      {daily && availableCandles.length > 0 && <div className="market-heading market-controls market-daily-range">
+        <div className="segmented" role="group" aria-label="일봉 표시 범위">
+          {dailyRanges.map(({label, limit}) => <button key={label} type="button" className="secondary"
+            aria-pressed={limit === dailyLimit} onClick={() => setDailyLimit(limit)}>{label}</button>)}
+        </div>
+        <span className="market-chart-help" role="status">전체 {availableCandles.length}개 중 {candles.length}개 표시</span>
+      </div>}
       {latest ? <>
-        <Candles key={selected.code + period + sample} stock={selected} period={period} data={candles} sample={sample}/>
+        <Candles key={selected.code + period + sample + (daily ? dailyLimit : '')} stock={selected} period={period} data={candles} sample={sample}/>
         {lastCandleLabel && actual?.fetched_at && <p className="market-caption">마지막 봉 {lastCandleLabel} · 조회 {fetchTime.format(new Date(actual.fetched_at))} (한국 시간)</p>}
         {currentSeries?.error && <p className="market-caption" role="status">갱신에 실패했습니다. 마지막으로 받은 시세를 표시합니다.</p>}
       </> : <p className="market-caption" role={currentSeries?.error ? 'alert' : 'status'}>{currentSeries?.error
