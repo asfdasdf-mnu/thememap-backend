@@ -9,18 +9,28 @@
 ## 발표 전 준비
 
 1. GitHub Desktop에서 **Fetch origin → Pull origin**을 누른다. 실행 중인 서버가 있으면 종료한다.
-2. 처음 한 번만 프로젝트 폴더의 명령 프롬프트에서 아래 명령으로 빈 양식을 복사하고 AI 서비스 인증키를 저장한다. `.env.ai`의 값은 Git에 포함되지 않는다. KIS를 쓰는 경우 기존 `.env.kis`는 같은 위치에 둔다.
+2. [Windows용 Ollama](https://ollama.com/download/windows)를 설치하고 실행한다. 명령 프롬프트에서 아래 명령으로 이미지와 텍스트를 함께 읽는 Qwen 모델을 내려받는다. 모델 파일은 약 3.3GB이며 PC에 저장된다. [모델 정보](https://ollama.com/library/qwen3-vl:4b)
+
+   ```bat
+   ollama pull qwen3-vl:4b
+   ```
+
+3. 처음 한 번만 프로젝트 폴더의 명령 프롬프트에서 아래 명령으로 설정 양식을 복사한다. 이미 `.env.ai`가 있다면 메모장에서 그 파일을 연다. KIS를 쓰는 경우 기존 `.env.kis`는 같은 위치에 둔다.
 
    ```bat
    copy /-Y .env.ai.example .env.ai
    notepad .env.ai
    ```
 
-   Hugging Face를 사용하려면 `AI_PROVIDER=huggingface`와 `HF_TOKEN=`을 설정한다. 토큰에는 **Make calls to Inference Providers** 권한이 필요하다. ThemeMap은 **Qwen3-VL-8B-Instruct**를 호출한다. 호스팅 호출에는 Hugging Face 크레딧 또는 사용료가 적용될 수 있다. [토큰 발급](https://huggingface.co/settings/tokens) · [모델](https://huggingface.co/Qwen/Qwen3-VL-8B-Instruct) · [사용료 안내](https://huggingface.co/docs/inference-providers/pricing)
+   `AI_PROVIDER=ollama`로 저장한다. 이 모드는 같은 PC의 Ollama에 연결하며 API 키가 필요 없다. 첫 요청은 모델을 메모리에 올리는 시간만큼 더 걸릴 수 있다.
 
-   OpenAI를 사용하려면 `AI_PROVIDER=openai`와 `OPENAI_API_KEY=`를 설정한다. 기존 파일에 `AI_PROVIDER`가 없으면 OpenAI 설정을 사용한다. 버튼을 누를 때만 선택한 AI 서비스를 호출한다.
+4. 프로젝트 폴더에서 `start-demo.cmd semiconductor`를 실행하고 시연할 두 버튼을 미리 눌러본다. KIS 설정 없이도 예시 차트와 실제 사업보고서 근거를 조합해 멀티모달 시연을 할 수 있다. **예시 차트**라는 화면 표기를 함께 보여준다. [ThemeMap 열기](http://127.0.0.1:8000/explore/)
 
-3. 프로젝트 폴더에서 `start-demo.cmd semiconductor`를 실행하고 시연할 두 버튼을 미리 눌러본다. KIS 설정 없이도 예시 차트와 실제 사업보고서 근거를 조합해 멀티모달 시연을 할 수 있다. **예시 차트**라는 화면 표기를 함께 보여준다. 실시간 시세 차트로 분석을 요청하면 그 차트 이미지와 화면 구간 수치가 외부 모델에 전달된다. 시연용 데이터의 이용 범위에 맞춰 화면을 선택한다. [ThemeMap 열기](http://127.0.0.1:8000/explore/)
+### 호스팅 방식
+
+Hugging Face를 사용하려면 `AI_PROVIDER=huggingface`와 `HF_TOKEN=`을 설정한다. 토큰에는 **Make calls to Inference Providers** 권한이 필요하다. ThemeMap은 **Qwen3-VL-8B-Instruct**를 호출한다. 호스팅 호출에는 Hugging Face 크레딧 또는 사용료가 적용될 수 있다. [토큰 발급](https://huggingface.co/settings/tokens) · [모델](https://huggingface.co/Qwen/Qwen3-VL-8B-Instruct) · [사용료 안내](https://huggingface.co/docs/inference-providers/pricing)
+
+OpenAI를 사용하려면 `AI_PROVIDER=openai`와 `OPENAI_API_KEY=`를 설정한다. 기존 파일에 `AI_PROVIDER`가 없으면 OpenAI 설정을 사용한다. 호스팅 방식에서 차트 분석을 누르면 차트 이미지와 화면 구간 수치가 선택한 서비스에 전달된다. 시연용 데이터의 이용 범위에 맞춰 화면을 선택한다.
 
 ## 핵심 시연 1 · 왜 반도체 테마인가
 
@@ -48,4 +58,4 @@
 | 구현과 검증 | 종목 상세의 버튼, 차트의 버튼, 응답의 원문 링크를 연결했다. 자동 검증은 외부 모델을 대체해 전송 내용과 UI 흐름을 확인했다. 실제 모델 응답과 시연 시간은 발표 전에 키를 설정한 PC에서 확인한다. |
 | 기술적 한계와 개선 | 이미지에서 가격 숫자를 잘못 읽을 수 있어 정확한 구간 수치는 코드로 계산한다. 모델이 다른 테마 ID를 반환하면 결과를 표시하지 않는다. 공시 근거는 검토 후 등록한 요약이며, 앱은 보고서 원문을 실시간으로 읽거나 모든 기업을 자동 분류하지 않는다. |
 
-AI 키나 네트워크 문제가 발생하면 종목 상세의 **연결 테마**에서 등록 근거와 원문을 그대로 시연할 수 있다. 실제 AI 동작을 미리 녹화했다면 이때 영상을 함께 보여준다.
+Ollama가 실행 중인지 확인하려면 `ollama list`를 실행해 `qwen3-vl:4b`가 보이는지 확인한다. 모델 실행이나 네트워크 문제로 AI 설명이 멈추면 종목 상세의 **연결 테마**에서 등록 근거와 원문을 그대로 시연할 수 있다. 실제 AI 동작을 미리 녹화했다면 이때 영상을 함께 보여준다.

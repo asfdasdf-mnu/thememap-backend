@@ -22,8 +22,15 @@ from .models import Theme, ThemeStock
 AI_ENV_FILE = Path(__file__).resolve().parents[1] / '.env.ai'
 RESPONSES_URL = 'https://api.openai.com/v1/responses'
 HF_CHAT_URL = 'https://router.huggingface.co/v1/chat/completions'
+OLLAMA_CHAT_URL = 'http://127.0.0.1:11434/api/chat'
 OPENAI_MODEL = 'gpt-4.1-mini'
 HF_MODEL = 'Qwen/Qwen3-VL-8B-Instruct'
+OLLAMA_MODEL = 'qwen3-vl:4b'
+PROVIDERS = {
+    'ollama': (OLLAMA_MODEL, None),
+    'huggingface': (HF_MODEL, 'HF_TOKEN'),
+    'openai': (OPENAI_MODEL, 'OPENAI_API_KEY'),
+}
 PNG_PREFIX = 'data:image/png;base64,'
 LOCAL_HOSTS = {'localhost', '127.0.0.1', '::1'}
 
@@ -131,7 +138,17 @@ def request_analysis(provider, key, code, chart, stats, sources):
     )
     prompt = json.dumps(context, ensure_ascii=False)
     schema = {'name': 'chart_analysis', 'strict': True, 'schema': ModelAnalysis.model_json_schema()}
-    if provider == 'huggingface':
+    if provider == 'ollama':
+        message = {'role': 'user', 'content': prompt}
+        if chart:
+            message['images'] = [chart.chart_png.removeprefix(PNG_PREFIX)]
+        url = OLLAMA_CHAT_URL
+        payload = {
+            'model': OLLAMA_MODEL, 'stream': False, 'format': schema['schema'],
+            'messages': [{'role': 'system', 'content': instructions}, message],
+            'options': {'temperature': 0, 'num_predict': 1200},
+        }
+    elif provider == 'huggingface':
         content = [{'type': 'text', 'text': prompt}]
         if chart:
             content.append({'type': 'image_url', 'image_url': {'url': chart.chart_png}})
@@ -153,11 +170,18 @@ def request_analysis(provider, key, code, chart, stats, sources):
             'text': {'format': {'type': 'json_schema', **schema}},
             'max_output_tokens': 1200,
         }
-    with httpx.Client(timeout=35, follow_redirects=False) as client:
-        response = client.post(url, headers={'Authorization': f'Bearer {key}'}, json=payload)
+    local_model = provider == 'ollama'
+    with httpx.Client(timeout=180 if local_model else 35, follow_redirects=False,
+                      trust_env=not local_model) as client:
+        headers = {'Authorization': f'Bearer {key}'} if key else {}
+        response = client.post(url, headers=headers, json=payload)
         response.raise_for_status()
         result = response.json()
-    if provider == 'huggingface':
+    if local_model:
+        if not result['done'] or result.get('done_reason') != 'stop':
+            raise ValueError('Analysis did not complete')
+        output = result['message']['content']
+    elif provider == 'huggingface':
         choice = next(iter(result['choices']), None)
         if not choice or choice['finish_reason'] != 'stop':
             raise ValueError('Analysis did not complete')
@@ -181,9 +205,8 @@ def analysis_router(sessions):
     router = APIRouter(prefix='/api/analysis', tags=['AI 분석'])
     config = dotenv_values(AI_ENV_FILE, encoding='utf-8-sig', interpolate=False)
     provider = (os.getenv('AI_PROVIDER', config.get('AI_PROVIDER')) or 'openai').strip().lower()
-    key_name = 'HF_TOKEN' if provider == 'huggingface' else 'OPENAI_API_KEY'
-    key = (os.getenv(key_name, config.get(key_name)) or '').strip()
-    model = HF_MODEL if provider == 'huggingface' else OPENAI_MODEL
+    model, key_name = PROVIDERS.get(provider, ('', None))
+    key = (os.getenv(key_name, config.get(key_name)) or '').strip() if key_name else ''
     busy = Lock()
 
     @router.post('/stock', response_model=StockAnalysis)
@@ -199,7 +222,7 @@ def analysis_router(sessions):
             local_origin = False
         if not loopback or request.url.hostname not in LOCAL_HOSTS or not local_origin:
             raise HTTPException(403, 'Chart analysis is local only')
-        if provider not in {'openai', 'huggingface'} or not key:
+        if not model or (key_name and not key):
             raise HTTPException(503, 'AI provider or credentials are not configured')
         chart = body.chart
         stats = None
@@ -218,6 +241,14 @@ def analysis_router(sessions):
                 raise HTTPException(404, 'No registered theme evidence')
             try:
                 result = request_analysis(provider, key, body.code, chart, stats, sources)
+            except httpx.ConnectError:
+                if provider == 'ollama':
+                    raise HTTPException(503, 'Ollama is not running') from None
+                raise HTTPException(502, 'Chart analysis could not be completed') from None
+            except httpx.HTTPStatusError as error:
+                if provider == 'ollama' and error.response.status_code == 404:
+                    raise HTTPException(503, 'The Ollama model is not installed') from None
+                raise HTTPException(502, 'Chart analysis could not be completed') from None
             except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):
                 raise HTTPException(502, 'Chart analysis could not be completed') from None
             return StockAnalysis(**result.model_dump(), model=model, stats=stats, sources=sources)

@@ -158,3 +158,60 @@ def test_huggingface_uses_qwen_with_the_same_source_checks(monkeypatch, tmp_path
     assert result['model'] == chart_analysis.HF_MODEL
     assert result['sources'][0]['source_url'].startswith('https://kind.krx.co.kr/')
     assert (result['chart_observation'] is not None) == with_chart
+
+
+@pytest.mark.parametrize('with_chart', [False, True])
+def test_ollama_runs_locally_without_api_key(monkeypatch, tmp_path, with_chart):
+    monkeypatch.delenv('AI_PROVIDER', raising=False)
+    monkeypatch.delenv('HF_TOKEN', raising=False)
+    monkeypatch.delenv('OPENAI_API_KEY', raising=False)
+    config = tmp_path / '.env.ai'
+    config.write_text('AI_PROVIDER=ollama\n', encoding='utf-8')
+    monkeypatch.setattr(chart_analysis, 'AI_ENV_FILE', config)
+    app = create_app(f'sqlite:///{tmp_path / "ollama.db"}')
+    prepare_demo(app.state.engine)
+
+    def handle(request):
+        assert str(request.url) == 'http://127.0.0.1:11434/api/chat'
+        assert 'Authorization' not in request.headers
+        data = json.loads(request.content)
+        assert data['model'] == 'qwen3-vl:4b'
+        assert data['stream'] is False
+        assert 'theme_notes' in data['format']['properties']
+        system, user = data['messages']
+        assert system['role'] == 'system'
+        source, = json.loads(user['content'])['registered_theme_evidence']
+        assert user.get('images') == ([PNG.removeprefix(chart_analysis.PNG_PREFIX)] if with_chart else None)
+        return httpx.Response(200, json={'done': True, 'done_reason': 'stop', 'message': {
+            'content': json.dumps({
+                'chart_observation': '예시 차트의 상승 봉을 확인했습니다.' if with_chart else None,
+                'theme_notes': [{'theme_id': source['theme_id'], 'explanation': '메모리를 제조합니다.'}],
+                'limitation': '등록된 사업 근거를 요약했습니다.',
+            }),
+        }})
+
+    mock_provider(monkeypatch, handle)
+    body = {'code': '000660'}
+    if with_chart:
+        body['chart'] = {'chart_png': PNG, 'period': '일봉', 'sample': True, 'closes': [1000]}
+    with local(app) as client:
+        response = client.post(URL, json=body)
+    assert response.status_code == 200
+    assert response.json()['model'] == 'qwen3-vl:4b'
+    assert response.json()['sources'][0]['source_url'].startswith('https://kind.krx.co.kr/')
+
+
+@pytest.mark.parametrize('upstream', ['offline', 'missing_model'])
+def test_ollama_setup_failures_return_actionable_status(monkeypatch, tmp_path, upstream):
+    monkeypatch.setenv('AI_PROVIDER', 'ollama')
+    app = create_app(f'sqlite:///{tmp_path / "ollama-setup.db"}')
+    prepare_demo(app.state.engine)
+
+    def handle(request):
+        if upstream == 'offline':
+            raise httpx.ConnectError('simulated connection failure', request=request)
+        return httpx.Response(404)
+
+    mock_provider(monkeypatch, handle)
+    with local(app) as client:
+        assert client.post(URL, json={'code': '000660'}).status_code == 503
