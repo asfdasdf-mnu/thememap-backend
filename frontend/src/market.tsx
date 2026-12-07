@@ -12,7 +12,6 @@ const featured = [
   { code: '035420', name: 'NAVER', market: 'KOSPI', base: 204000, move: -0.34 },
 ]
 export const findFeaturedStock = (code?: string) => featured.find(stock => stock.code === code)
-const pilotCodes = new Set(['005930', '000660'])
 type Candle = { open: number; high: number; low: number; close: number; volume: number; timestamp?: string; inProgress?: boolean }
 type CandleSeries = { status: 'disabled' | 'empty' | 'ready'; candles: Candle[]; fetched_at: string | null }
 type FeaturedQuote = {
@@ -350,7 +349,7 @@ export function Market({ chartCode, focusOnRoute, onSelectChart }: {
   const chartTitle = useRef<HTMLHeadingElement>(null)
   const moveToChart = useRef(false)
   const daily = period === '일봉'
-  const chartPath = pilotCodes.has(selected.code) ? '/api/market/' + selected.code + (daily ? '/daily' : '/minutes') : ''
+  const chartPath = '/api/market/' + selected.code + (daily ? '/daily' : '/minutes')
   const { current: currentSeries, refresh } = useMarketQuery<CandleSeries>(chartPath, daily ? 60000 : 5000)
   const { current: currentQuotes } = useMarketQuery<FeaturedQuotes>('/api/market/featured/quotes', 15000)
   const previewQuotes = currentQuotes?.data?.status === 'disabled'
@@ -381,7 +380,7 @@ export function Market({ chartCode, focusOnRoute, onSelectChart }: {
     setQuery('')
   }
   function openSearchChart(stock: Featured) {
-    if (pilotCodes.has(stock.code)) setPeriod('1분')
+    setPeriod('1분')
     moveToChart.current = true
     choose(stock)
   }
@@ -395,7 +394,7 @@ export function Market({ chartCode, focusOnRoute, onSelectChart }: {
   const databaseMatches = lookup.query === query ? lookup.items ?? [] : []
   const results = [...databaseMatches, ...sampleMatches.filter(item => !databaseMatches.some(stock => stock.code === item.code))]
   const demoCandles = useMemo(() => makeCandles(selected, period), [selected, period])
-  const sample = !chartPath || currentSeries?.data?.status === 'disabled'
+  const sample = currentSeries?.data?.status === 'disabled'
   const actual = currentSeries?.data
   const liveCandles = useMemo(() => {
     if (!actual) return []
@@ -423,9 +422,9 @@ export function Market({ chartCode, focusOnRoute, onSelectChart }: {
         const registered = databaseMatches.some(stock => stock.code === item.code)
         return <div className="market-result" key={item.code}>
           <span><strong>{item.name}</strong> <small>{item.code} · {item.market}</small>
-            {!pilotCodes.has(item.code) && <small className="market-result-status">KIS 시세 미연동</small>}
+            {!chartStock && <small className="market-result-status">KIS 시세 미연동</small>}
           </span>
-          <div>{chartStock && <button type="button" className="secondary" onClick={() => openSearchChart(chartStock)}>{pilotCodes.has(item.code) && !previewQuotes ? '1분봉 보기' : '예시 차트 보기'}</button>}
+          <div>{chartStock && <button type="button" className="secondary" onClick={() => openSearchChart(chartStock)}>{previewQuotes ? '예시 차트 보기' : '1분봉 보기'}</button>}
           {registered && <a className="secondary" href={stockUrl(item.code)}>종목 상세</a>}</div>
         </div>
       })}
@@ -454,7 +453,7 @@ export function Market({ chartCode, focusOnRoute, onSelectChart }: {
                 <span className={change > 0 ? 'market-up' : change < 0 ? 'market-down' : ''}>{movement(change)}</span>
               </span>
               {live && fetchedAt && <time className="market-quote-time" dateTime={live.fetched_at}>{stale ? '이전 조회 ' + marketDate.format(fetchedAt) + ' ' : '조회 '}{fetchTime.format(fetchedAt)}</time>}
-            </> : <span className="market-stock-status">{!pilotCodes.has(stock.code) ? '연동 준비 중' : item || currentQuotes?.error ? '조회 불가' : '조회 중…'}</span>}
+            </> : <span className="market-stock-status">{item || currentQuotes?.error ? '조회 불가' : '조회 중…'}</span>}
           </button>
         })}
       </div>

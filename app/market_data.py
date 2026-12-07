@@ -1,11 +1,11 @@
-"""Read-only, on-demand KIS pilot for two KRX symbols."""
+"""Read-only, on-demand KIS pilot for featured KRX symbols."""
 import os
 from datetime import datetime, timedelta, timezone
 from ipaddress import ip_address
 from pathlib import Path
 from threading import Lock
 from time import monotonic
-from typing import Literal
+from typing import Literal, get_args
 
 import httpx
 from dotenv import dotenv_values
@@ -18,8 +18,8 @@ KIS_ENV_FILE = Path(__file__).resolve().parents[1] / '.env.kis'
 MINUTE_PATH = '/uapi/domestic-stock/v1/quotations/inquire-time-itemchartprice'
 DAILY_PATH = '/uapi/domestic-stock/v1/quotations/inquire-daily-itemchartprice'
 PRICE_PATH = '/uapi/domestic-stock/v1/quotations/inquire-price'
-PilotCode = Literal['005930', '000660']
-PILOT_CODES: tuple[PilotCode, ...] = ('005930', '000660')
+PilotCode = Literal['005930', '000660', '005380', '035420']
+PILOT_CODES: tuple[PilotCode, ...] = get_args(PilotCode)
 QUOTE_CACHE_SECONDS = 15
 READY_CACHE_SECONDS = 5
 DAILY_CACHE_SECONDS = 60
