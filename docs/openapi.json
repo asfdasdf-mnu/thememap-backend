@@ -411,6 +411,52 @@
         }
       }
     },
+    "/api/market/{code}/daily": {
+      "get": {
+        "tags": [
+          "시세"
+        ],
+        "summary": "Daily",
+        "operationId": "daily_api_market__code__daily_get",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "005930",
+                "000660"
+              ],
+              "type": "string",
+              "title": "Code"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DailySeries"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "tags": [
@@ -646,6 +692,45 @@
   },
   "components": {
     "schemas": {
+      "DailySeries": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "disabled",
+              "empty",
+              "ready"
+            ],
+            "title": "Status"
+          },
+          "candles": {
+            "items": {
+              "$ref": "#/components/schemas/MinuteCandle"
+            },
+            "type": "array",
+            "title": "Candles"
+          },
+          "fetched_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fetched At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "candles"
+        ],
+        "title": "DailySeries",
+        "description": "Daily candles use the same shape, with timestamps at midnight KST."
+      },
       "Evidence": {
         "properties": {
           "reason": {

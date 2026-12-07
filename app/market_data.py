@@ -16,11 +16,13 @@ KST = timezone(timedelta(hours=9))
 KIS_URL = 'https://openapi.koreainvestment.com:9443'
 KIS_ENV_FILE = Path(__file__).resolve().parents[1] / '.env.kis'
 MINUTE_PATH = '/uapi/domestic-stock/v1/quotations/inquire-time-itemchartprice'
+DAILY_PATH = '/uapi/domestic-stock/v1/quotations/inquire-daily-itemchartprice'
 PRICE_PATH = '/uapi/domestic-stock/v1/quotations/inquire-price'
 PilotCode = Literal['005930', '000660']
 PILOT_CODES: tuple[PilotCode, ...] = ('005930', '000660')
 QUOTE_CACHE_SECONDS = 15
 READY_CACHE_SECONDS = 5
+DAILY_CACHE_SECONDS = 60
 EMPTY_CACHE_SECONDS = 60
 ERROR_CACHE_SECONDS = 30
 
@@ -40,6 +42,10 @@ class MinuteSeries(BaseModel):
     fetched_at: datetime | None = None
 
 
+class DailySeries(MinuteSeries):
+    """Daily candles use the same shape, with timestamps at midnight KST."""
+
+
 class StockQuote(BaseModel):
     price: PositiveInt
     change_pct: FiniteFloat
@@ -57,19 +63,20 @@ class FeaturedQuotes(BaseModel):
     items: list[FeaturedQuote]
 
 
-def normalize_minutes(rows, now):
+def normalize_candles(rows, now, *, daily=False):
     candles = {}
     for row in rows:
+        hour = '000000' if daily else row['stck_cntg_hour']
         timestamp = datetime.strptime(
-            row['stck_bsop_date'] + row['stck_cntg_hour'], '%Y%m%d%H%M%S'
+            row['stck_bsop_date'] + hour, '%Y%m%d%H%M%S'
         ).replace(tzinfo=KST)
-        if timestamp.date() != now.date() or timestamp > now:
+        if timestamp > now or (not daily and timestamp.date() != now.date()):
             continue
         candle = MinuteCandle(
             timestamp=timestamp.replace(second=0),
             open=int(row['stck_oprc']), high=int(row['stck_hgpr']),
-            low=int(row['stck_lwpr']), close=int(row['stck_prpr']),
-            volume=int(row['cntg_vol']),
+            low=int(row['stck_lwpr']), close=int(row['stck_clpr' if daily else 'stck_prpr']),
+            volume=int(row['acml_vol' if daily else 'cntg_vol']),
         )
         if (
             0 < candle.low <= min(candle.open, candle.close)
@@ -79,6 +86,10 @@ def normalize_minutes(rows, now):
             # KIS returns the most recent entry first.
             candles.setdefault(candle.timestamp, candle)
     return [candles[timestamp] for timestamp in sorted(candles)]
+
+
+def normalize_minutes(rows, now):
+    return normalize_candles(rows, now)
 
 
 class KisMarketClient:
@@ -151,34 +162,51 @@ class KisMarketClient:
             return result
 
     def get_minutes(self, code):
+        return self.get_candles(code, daily=False)
+
+    def get_daily(self, code):
+        return self.get_candles(code, daily=True)
+
+    def get_candles(self, code, *, daily):
+        key = (code, daily)
+        unavailable = 'KIS daily data unavailable' if daily else 'KIS minute data unavailable'
         with self.lock:
-            cached = self.cache.get(code)
+            cached = self.cache.get(key)
             if cached and cached[0] > monotonic():
                 if cached[1] is None:
-                    raise HTTPException(502, 'KIS minute data unavailable')
+                    raise HTTPException(502, unavailable)
                 return cached[1]
             try:
                 with httpx.Client(base_url=KIS_URL, timeout=7, follow_redirects=False) as client:
                     now = datetime.now(KST)
-                    payload = self.fetch_market_payload(client, MINUTE_PATH, 'FHKST03010200', {
-                        'FID_COND_MRKT_DIV_CODE': 'J',
-                        'FID_INPUT_ISCD': code,
-                        'FID_INPUT_HOUR_1': now.strftime('%H%M%S'),
-                        'FID_PW_DATA_INCU_YN': 'Y',
-                        'FID_ETC_CLS_CODE': '',
-                    })
+                    params = {'FID_COND_MRKT_DIV_CODE': 'J', 'FID_INPUT_ISCD': code}
+                    if daily:
+                        payload = self.fetch_market_payload(client, DAILY_PATH, 'FHKST03010100', params | {
+                            'FID_INPUT_DATE_1': (now - timedelta(days=150)).strftime('%Y%m%d'),
+                            'FID_INPUT_DATE_2': now.strftime('%Y%m%d'),
+                            'FID_PERIOD_DIV_CODE': 'D',
+                            'FID_ORG_ADJ_PRC': '1',
+                        })
+                    else:
+                        payload = self.fetch_market_payload(client, MINUTE_PATH, 'FHKST03010200', params | {
+                            'FID_INPUT_HOUR_1': now.strftime('%H%M%S'),
+                            'FID_PW_DATA_INCU_YN': 'Y',
+                            'FID_ETC_CLS_CODE': '',
+                        })
                     if not isinstance(payload.get('output2'), list):
-                        raise ValueError('Invalid KIS minute response')
-                    candles = normalize_minutes(payload['output2'], now)
-                    result = MinuteSeries(
+                        raise ValueError('Invalid KIS candle response')
+                    rows = payload['output2']
+                    candles = normalize_candles(rows, now, daily=True) if daily else normalize_minutes(rows, now)
+                    series = DailySeries if daily else MinuteSeries
+                    result = series(
                         status='ready' if candles else 'empty', candles=candles,
                         fetched_at=datetime.now(KST),
                     )
             except (httpx.HTTPError, TypeError, KeyError, ValueError, AttributeError):
-                self.cache[code] = (monotonic() + ERROR_CACHE_SECONDS, None)
-                raise HTTPException(502, 'KIS minute data unavailable') from None
-            ttl = READY_CACHE_SECONDS if candles else EMPTY_CACHE_SECONDS
-            self.cache[code] = (monotonic() + ttl, result)
+                self.cache[key] = (monotonic() + ERROR_CACHE_SECONDS, None)
+                raise HTTPException(502, unavailable) from None
+            ttl = (DAILY_CACHE_SECONDS if daily else READY_CACHE_SECONDS) if candles else EMPTY_CACHE_SECONDS
+            self.cache[key] = (monotonic() + ttl, result)
             return result
 
 
@@ -213,5 +241,12 @@ def market_router():
             return MinuteSeries(status='disabled', candles=[])
         require_local(request)
         return kis.get_minutes(code)
+
+    @router.get('/{code}/daily', response_model=DailySeries)
+    def daily(code: PilotCode, request: Request):
+        if not kis:
+            return DailySeries(status='disabled', candles=[])
+        require_local(request)
+        return kis.get_daily(code)
 
     return router
