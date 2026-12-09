@@ -1,6 +1,7 @@
 @echo off
 setlocal
 cd /d "%~dp0"
+if /i "%~1"=="portable-ai" goto portable_ai
 if /i "%~1"=="offline" goto offline
 where npm.cmd >nul 2>&1
 if errorlevel 1 goto node_missing
@@ -37,6 +38,10 @@ echo ThemeMap: http://127.0.0.1:8000/explore/
 echo API docs: http://127.0.0.1:8000/docs
 .venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 goto end
+:portable_ai
+if not exist ".venv\Scripts\python.exe" goto offline_missing
+.venv\Scripts\python.exe -m app.portable_ai run
+exit /b %errorlevel%
 :offline_missing
 echo Prepare this laptop once with start-demo.cmd semiconductor while online.
 pause

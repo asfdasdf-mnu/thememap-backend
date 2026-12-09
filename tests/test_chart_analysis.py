@@ -161,8 +161,10 @@ def test_huggingface_uses_qwen_with_the_same_source_checks(monkeypatch, tmp_path
     assert (result['chart_observation'] is not None) == with_chart
 
 
-@pytest.mark.parametrize(('with_chart', 'offline'), [(False, False), (True, False), (True, True)])
-def test_ollama_runs_locally_without_api_key(monkeypatch, tmp_path, with_chart, offline):
+@pytest.mark.parametrize(('with_chart', 'offline', 'portable'), [
+    (False, False, False), (True, False, False), (True, True, False), (True, True, True),
+])
+def test_ollama_runs_locally_without_api_key(monkeypatch, tmp_path, with_chart, offline, portable):
     monkeypatch.delenv('AI_PROVIDER', raising=False)
     monkeypatch.delenv('HF_TOKEN', raising=False)
     monkeypatch.delenv('OPENAI_API_KEY', raising=False)
@@ -174,11 +176,14 @@ def test_ollama_runs_locally_without_api_key(monkeypatch, tmp_path, with_chart, 
         monkeypatch.setenv('THEMEMAP_OFFLINE_DEMO', '1')
         monkeypatch.setenv('KIS_APP_KEY', 'test-unused')
         monkeypatch.setenv('KIS_APP_SECRET', 'test-unused')
+    if portable:
+        monkeypatch.setenv('THEMEMAP_PORTABLE_AI', '1')
     app = create_app(f'sqlite:///{tmp_path / "ollama.db"}')
     prepare_demo(app.state.engine)
 
     def handle(request):
-        assert str(request.url) == 'http://127.0.0.1:11434/api/chat'
+        port = 11435 if portable else 11434
+        assert str(request.url) == f'http://127.0.0.1:{port}/api/chat'
         assert 'Authorization' not in request.headers
         data = json.loads(request.content)
         assert data['model'] == 'qwen3-vl:4b'
