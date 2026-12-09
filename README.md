@@ -29,7 +29,7 @@ npm --prefix frontend run build
 - 테마 상세의 **AI 테마 종목 비교**에서 연결 종목 2~4개를 선택할 수 있습니다. 등록 근거를 바탕으로 공통점·차이점·종목별 연결 이유를 설명하며 출처도 확인할 수 있습니다.
 - 발표용 노트북에서 반도체 모드와 Ollama 모델을 준비했다면 `start-demo.cmd offline`으로 의존성을 다시 설치하지 않고 시연을 시작할 수 있습니다.
 - Ollama와 모델을 다른 Windows PC로 함께 옮기려면 [이동식 AI 묶음 안내](docs/PORTABLE-AI.md)를 따릅니다.
-- 삼성전자·SK하이닉스의 공시 근거를 보려면 Windows 명령 프롬프트에서 `start-demo.cmd semiconductor`를 실행합니다. 별도 SQLite DB에 두 종목의 **반도체**·**AI 반도체** 연결을 준비하며, 근거와 출처 링크는 KIS 키 없이도 볼 수 있습니다. [반도체 시연 안내](docs/REAL-DATA-PILOT.md#thememap-프론트에서-시연)
+- 대표 종목 네 개의 실제 사업 근거를 보려면 Windows 명령 프롬프트에서 `start-demo.cmd semiconductor`를 실행합니다. 별도 SQLite DB에 **반도체**·**AI 반도체**·**전기차**·**클라우드** 테마를 준비합니다. 연결 근거와 출처 링크는 KIS 키 없이도 볼 수 있습니다. [테마 데이터 안내](docs/REAL-DATA-PILOT.md#thememap-프론트에서-시연)
 - 관리자 화면을 쓰려면 서버를 시작하기 전에 `ADMIN_API_KEY`를 설정합니다. 화면에는 같은 키를 입력합니다. 테마 상세에서 테마 ID를 확인할 수 있습니다.
 - 개발 중에는 백엔드를 8000번에서 실행한 뒤 `npm --prefix frontend run dev`로 Vite를 시작하고 `http://localhost:5173/explore/`를 엽니다.
 - 실제 종목을 조회하려면 [실데이터 검증 안내](docs/REAL-DATA-PILOT.md)에 따라 준비한 별도 DB를 `DATABASE_URL`로 지정해 서버를 실행합니다.

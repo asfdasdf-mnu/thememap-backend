@@ -17,8 +17,8 @@ def test_existing_demo_gains_ai_semiconductor_links_without_replacing_evidence(t
         session.commit()
     import_rows(engine, [row for row in read_rows(CSV_PATH) if row.theme_id == 1], apply=True)
 
-    assert prepare_demo(engine) == {'rows': 4, 'new_stocks': 0, 'new_links': 2, 'applied': True}
-    assert prepare_demo(engine) == {'rows': 4, 'new_stocks': 0, 'new_links': 0, 'applied': True}
+    assert prepare_demo(engine) == {'rows': 6, 'new_stocks': 2, 'new_links': 4, 'applied': True}
+    assert prepare_demo(engine) == {'rows': 6, 'new_stocks': 0, 'new_links': 0, 'applied': True}
     with TestClient(app) as client:
         ai_theme = client.get('/api/themes/4/stocks').json()
         assert ai_theme['theme']['name'] == 'AI 반도체'
@@ -33,3 +33,12 @@ def test_existing_demo_gains_ai_semiconductor_links_without_replacing_evidence(t
             themes = client.get(f'/api/stocks/{code}').json()['themes']
             assert [theme['name'] for theme in themes] == ['반도체', 'AI 반도체']
             assert themes[0]['reason'] != themes[1]['reason']
+        for code, name, theme_id, theme_name, source_host in [
+            ('005380', '현대차', 5, '전기차', 'https://www.hyundai.com/'),
+            ('035420', 'NAVER', 6, '클라우드', 'https://www.ncloud.com/'),
+        ]:
+            result = client.get('/api/stocks', params={'q': name}).json()
+            assert [stock['code'] for stock in result] == [code]
+            source, = client.get(f'/api/stocks/{code}').json()['themes']
+            assert (source['id'], source['name'], source['is_sample']) == (theme_id, theme_name, False)
+            assert source['source_url'].startswith(source_host)

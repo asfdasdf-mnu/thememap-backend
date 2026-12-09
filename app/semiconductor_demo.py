@@ -1,4 +1,4 @@
-"""Prepare the local demo database with sourced semiconductor themes."""
+"""Prepare the local demo database with sourced links for the featured stocks."""
 import json
 from pathlib import Path
 
@@ -12,6 +12,8 @@ DATABASE_PATH = Path('.local/semiconductor-demo.db')
 THEMES = {
     1: ('반도체', '사업보고서에서 확인한 반도체 사업을 근거로 종목을 연결한 프로젝트 분류입니다.'),
     4: ('AI 반도체', 'AI 연산에 쓰이는 고대역폭 메모리(HBM) 사업이 확인된 종목을 연결한 프로젝트 분류입니다.'),
+    5: ('전기차', '공식 제품 자료에서 배터리 전기차 사업을 확인한 종목을 연결한 프로젝트 분류입니다.'),
+    6: ('클라우드', '컴퓨팅 등 클라우드 인프라 서비스를 제공하는 사업을 근거로 종목을 연결한 프로젝트 분류입니다.'),
 }
 
 

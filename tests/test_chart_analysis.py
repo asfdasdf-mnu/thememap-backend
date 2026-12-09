@@ -93,7 +93,7 @@ def test_text_mode_rejects_model_invented_source_and_does_not_send_image(monkeyp
 
     mock_provider(monkeypatch, handle)
     with local(app) as client:
-        assert client.post(URL, json={'code': '035420'}).status_code == 404
+        assert client.post(URL, json={'code': '900001'}).status_code == 404
         assert client.post(URL, json={'code': '000660'}).status_code == 502
         response = client.post(URL, json={'code': '000660'})
         assert response.status_code == 200
