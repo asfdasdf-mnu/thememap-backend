@@ -164,16 +164,20 @@ def test_huggingface_uses_qwen_with_the_same_source_checks(monkeypatch, tmp_path
     assert (result['chart_observation'] is not None) == with_chart
 
 
-@pytest.mark.parametrize(('with_chart', 'offline', 'portable'), [
-    (False, False, False), (True, False, False), (True, True, False), (True, True, True),
+@pytest.mark.parametrize(('with_chart', 'offline', 'portable', 'configured_model'), [
+    (False, False, False, 'qwen3-vl:4b'),
+    (True, False, False, 'qwen3-vl:2b'),
+    (True, True, False, 'qwen3-vl:4b'),
+    (True, True, True, 'qwen3-vl:2b'),
 ])
-def test_ollama_runs_locally_without_api_key(monkeypatch, tmp_path, with_chart, offline, portable):
+def test_ollama_runs_locally_without_api_key(monkeypatch, tmp_path, with_chart, offline, portable, configured_model):
     monkeypatch.delenv('AI_PROVIDER', raising=False)
     monkeypatch.delenv('HF_TOKEN', raising=False)
     monkeypatch.delenv('OPENAI_API_KEY', raising=False)
+    monkeypatch.delenv('OLLAMA_MODEL', raising=False)
     config = tmp_path / '.env.ai'
     config.write_text('AI_PROVIDER=huggingface\nHF_TOKEN=test-unused\n' if offline
-                      else 'AI_PROVIDER=ollama\n', encoding='utf-8')
+                      else f'AI_PROVIDER=ollama\nOLLAMA_MODEL={configured_model}\n', encoding='utf-8')
     monkeypatch.setattr(chart_analysis, 'AI_ENV_FILE', config)
     if offline:
         monkeypatch.setenv('THEMEMAP_OFFLINE_DEMO', '1')
@@ -181,6 +185,8 @@ def test_ollama_runs_locally_without_api_key(monkeypatch, tmp_path, with_chart, 
         monkeypatch.setenv('KIS_APP_SECRET', 'test-unused')
     if portable:
         monkeypatch.setenv('THEMEMAP_PORTABLE_AI', '1')
+        monkeypatch.setenv('OLLAMA_MODEL', configured_model)
+    expected_model = 'qwen3-vl:4b' if portable else configured_model
     app = create_app(f'sqlite:///{tmp_path / "ollama.db"}')
     prepare_demo(app.state.engine)
 
@@ -189,7 +195,7 @@ def test_ollama_runs_locally_without_api_key(monkeypatch, tmp_path, with_chart, 
         assert str(request.url) == f'http://127.0.0.1:{port}/api/chat'
         assert 'Authorization' not in request.headers
         data = json.loads(request.content)
-        assert data['model'] == 'qwen3-vl:4b'
+        assert data['model'] == expected_model
         assert data['stream'] is False
         assert 'theme_notes' in data['format']['properties']
         system, user = data['messages']
@@ -219,13 +225,13 @@ def test_ollama_runs_locally_without_api_key(monkeypatch, tmp_path, with_chart, 
                 assert client.get(f'/api/market/000660/{interval}').json()['status'] == 'disabled'
         response = client.post(URL, json=body)
     assert response.status_code == 200
-    assert response.json()['model'] == 'qwen3-vl:4b'
+    assert response.json()['model'] == expected_model
     assert response.json()['sources'][0]['source_url'].startswith('https://kind.krx.co.kr/')
 
 
 @pytest.mark.parametrize(('upstream', 'status', 'detail'), [
     ('offline', 503, 'Ollama is not running'),
-    ('missing_model', 503, 'The Ollama model is not installed'),
+    ('missing_model', 503, 'ollama_model_missing'),
     ('timeout', 504, 'analysis_timeout'),
     ('failed_runtime', 502, 'ollama_runtime_error'),
     ('truncated', 502, 'analysis_incomplete'),

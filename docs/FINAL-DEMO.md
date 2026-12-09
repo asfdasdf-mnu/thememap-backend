@@ -24,6 +24,8 @@
 
    `AI_PROVIDER=ollama`로 저장한다. 이 모드는 같은 PC의 Ollama에 연결하며 API 키가 필요 없다. 첫 요청은 모델을 메모리에 올리는 시간만큼 더 걸릴 수 있다.
 
+   로컬 분석에서 응답 시간 초과가 반복되면 `ollama pull qwen3-vl:2b`로 더 작은 모델을 내려받고 `.env.ai`에 `OLLAMA_MODEL=qwen3-vl:2b`를 추가한 뒤 ThemeMap을 다시 시작한다. 이 모델도 이미지와 텍스트를 함께 받을 수 있다. 이동식 AI 묶음은 번들에 포함된 4B 모델을 사용한다. [Qwen3-VL 2B 모델](https://ollama.com/library/qwen3-vl:2b)
+
 4. 프로젝트 폴더에서 `start-demo.cmd semiconductor`를 실행하고 시연할 두 버튼을 미리 눌러본다. KIS 설정 없이도 예시 차트와 실제 사업보고서 근거를 조합해 멀티모달 시연을 할 수 있다. **예시 차트**라는 화면 표기를 함께 보여준다. [ThemeMap 열기](http://127.0.0.1:8000/explore/)
 
 ## 발표 당일 오프라인 실행
