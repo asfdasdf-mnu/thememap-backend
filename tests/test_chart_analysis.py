@@ -55,13 +55,14 @@ def test_analysis_sends_chart_and_registered_evidence_then_resolves_source(monke
         context = json.loads(text['text'])
         assert context['chart_context']['computed_close_stats']['close_change_pct'] == 10
         assert context['chart_context']['is_sample'] is True
-        source, = context['registered_theme_evidence']
-        assert source['theme_name'] == '반도체'
+        source, ai_source = context['registered_theme_evidence']
+        assert [source['theme_name'], ai_source['theme_name']] == ['반도체', 'AI 반도체']
         assert 'DS 부문' in source['reason']
         assert 'source_url' not in source
         return provider_response({
             'chart_observation': '예시 차트의 끝부분에 상승 봉이 있습니다.',
-            'theme_notes': [{'theme_id': source['theme_id'], 'explanation': '칩을 설계하고 생산합니다.'}],
+            'theme_notes': [{'theme_id': source['theme_id'], 'explanation': '칩을 설계하고 생산합니다.'},
+                            {'theme_id': ai_source['theme_id'], 'explanation': 'HBM 사업을 합니다.'}],
             'limitation': '테마 근거와 가격 움직임의 관계는 확인할 수 없습니다.',
         })
 
@@ -85,7 +86,8 @@ def test_text_mode_rejects_model_invented_source_and_does_not_send_image(monkeyp
         calls.append(content)
         return provider_response({
             'chart_observation': None,
-            'theme_notes': [{'theme_id': 999 if len(calls) == 1 else 1, 'explanation': '메모리를 생산합니다.'}],
+            'theme_notes': [{'theme_id': 999 if len(calls) == 1 else 1, 'explanation': '메모리를 생산합니다.'},
+                            {'theme_id': 4, 'explanation': 'HBM 사업을 합니다.'}],
             'limitation': '등록 근거 범위의 설명입니다.',
         })
 
@@ -137,13 +139,14 @@ def test_huggingface_uses_qwen_with_the_same_source_checks(monkeypatch, tmp_path
         assert system['role'] == 'system'
         text, *images = user['content']
         assert text['type'] == 'text'
-        source, = json.loads(text['text'])['registered_theme_evidence']
-        assert source['theme_name'] == '반도체'
+        sources = json.loads(text['text'])['registered_theme_evidence']
+        assert [source['theme_name'] for source in sources] == ['반도체', 'AI 반도체']
         assert images == ([{'type': 'image_url', 'image_url': {'url': PNG}}] if with_chart else [])
         return httpx.Response(200, json={'choices': [{'finish_reason': 'stop', 'message': {
             'content': json.dumps({
                 'chart_observation': '예시 차트의 상승 봉을 확인했습니다.' if with_chart else None,
-                'theme_notes': [{'theme_id': source['theme_id'], 'explanation': '메모리를 제조합니다.'}],
+                'theme_notes': [{'theme_id': source['theme_id'], 'explanation': '메모리를 제조합니다.'}
+                                for source in sources],
                 'limitation': '등록된 사업 근거를 요약했습니다.',
             }),
         }}]})
@@ -191,12 +194,13 @@ def test_ollama_runs_locally_without_api_key(monkeypatch, tmp_path, with_chart, 
         assert 'theme_notes' in data['format']['properties']
         system, user = data['messages']
         assert system['role'] == 'system'
-        source, = json.loads(user['content'])['registered_theme_evidence']
+        sources = json.loads(user['content'])['registered_theme_evidence']
         assert user.get('images') == ([PNG.removeprefix(chart_analysis.PNG_PREFIX)] if with_chart else None)
         return httpx.Response(200, json={'done': True, 'done_reason': 'stop', 'message': {
             'content': json.dumps({
                 'chart_observation': '예시 차트의 상승 봉을 확인했습니다.' if with_chart else None,
-                'theme_notes': [{'theme_id': source['theme_id'], 'explanation': '메모리를 제조합니다.'}],
+                'theme_notes': [{'theme_id': source['theme_id'], 'explanation': '메모리를 제조합니다.'}
+                                for source in sources],
                 'limitation': '등록된 사업 근거를 요약했습니다.',
             }),
         }})

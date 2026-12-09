@@ -60,7 +60,9 @@ set DATABASE_URL=sqlite:///./.local/reviewed-pilot-new.db
 
 ## ThemeMap 프론트에서 시연
 
-위에서 확인한 사업보고서의 근거를 [두 종목의 시연 CSV](../examples/semiconductor-demo.csv)에 직접 요약했다. 실행 중인 ThemeMap을 종료한 뒤 Windows 명령 프롬프트에서 저장소 루트로 이동해 실행한다.
+위에서 확인한 사업보고서의 근거를 [두 종목의 시연 CSV](../examples/semiconductor-demo.csv)에 직접 요약했다. 시연 DB에는 **반도체**와 **AI 반도체**가 있다. 반도체는 기업의 반도체 사업 전반을, AI 반도체는 AI 연산용 고대역폭 메모리(HBM) 사업을 근거로 분류한다. 삼성전자 보고서에서는 HBM 판매 확대와 AI용 HBM4 공급 계획을, SK하이닉스 보고서에서는 AI용 HBM3E 양산 및 납품과 HBM4 개발을 확인했다. [삼성전자 사업보고서 해당 페이지](https://images.samsung.com/kdp/ir/business-report/2025_4Q_Interim_Business_Report_vF_kr.pdf#page=72) · [SK하이닉스 사업보고서 II.6](https://kind.krx.co.kr/external/2026/03/17/000735/20260317002879/11011.htm)
+
+실행 중인 ThemeMap을 종료한 뒤 Windows 명령 프롬프트에서 저장소 루트로 이동해 실행한다. 기존 반도체 시연 DB를 같은 명령으로 다시 준비하면 새 테마와 연결이 추가된다.
 
 ```bat
 start-demo.cmd semiconductor
