@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { HttpError, request } from './api'
 import type { Evidence } from './api'
-import { themeUrl } from './routes'
+import { stockUrl, themeUrl } from './routes'
 
 export type ChartSnapshot = {
   period: '1분' | '5분' | '일봉'
@@ -22,27 +22,27 @@ type Analysis = {
 
 const money = new Intl.NumberFormat('ko-KR')
 
-export function StockAnalysisPanel({code, capture}: {code: string; capture?: () => ChartSnapshot}) {
-  const [result, setResult] = useState<{analysis: Analysis; snapshot?: ChartSnapshot}>()
+function useAnalysisRequest<T>() {
+  const [result, setResult] = useState<T>()
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const inFlight = useRef<AbortController | null>(null)
   useEffect(() => () => inFlight.current?.abort(), [])
 
-  async function analyze() {
+  function reset() {
+    setResult(undefined)
+    setError('')
+  }
+
+  async function run(load: (signal: AbortSignal) => Promise<T>) {
     if (inFlight.current) return
     const controller = new AbortController()
     inFlight.current = controller
-    setResult(undefined)
-    setError('')
+    reset()
     setLoading(true)
     try {
-      const snapshot = capture?.()
-      const analysis = await request<Analysis>('/api/analysis/stock', {
-        method: 'POST', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({code, chart: snapshot}), signal: controller.signal,
-      })
-      if (!controller.signal.aborted) setResult({analysis, snapshot})
+      const data = await load(controller.signal)
+      if (!controller.signal.aborted) setResult(data)
     } catch (failure) {
       if (controller.signal.aborted) return
       const status = failure instanceof HttpError ? failure.status : 0
@@ -56,7 +56,34 @@ export function StockAnalysisPanel({code, capture}: {code: string; capture?: () 
       }
     }
   }
+  return {result, error, loading, run, reset}
+}
 
+function postAnalysis<T>(path: string, body: object, signal: AbortSignal) {
+  return request<T>('/api/analysis/' + path, {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(body), signal,
+  })
+}
+
+function AnalysisEvidence({source}: {source: Evidence}) {
+  const url = source.source_url && /^https?:\/\//i.test(source.source_url) ? source.source_url : null
+  return <details><summary>등록 근거와 출처</summary>
+    <p>{source.reason}</p>
+    {url ? <a className="stock-analysis-link" href={url} target="_blank" rel="noreferrer">{source.source_title || '출처 원문'}</a>
+      : <span className="stock-analysis-meta">{source.source_title || '등록된 원문 없음'}</span>}
+  </details>
+}
+
+export function StockAnalysisPanel({code, capture}: {code: string; capture?: () => ChartSnapshot}) {
+  const {result, error, loading, run} = useAnalysisRequest<{analysis: Analysis; snapshot?: ChartSnapshot}>()
+  function analyze() {
+    void run(async signal => {
+      const snapshot = capture?.()
+      const analysis = await postAnalysis<Analysis>('stock', {code, chart: snapshot}, signal)
+      return {analysis, snapshot}
+    })
+  }
   const analysis = result?.analysis
   const snapshot = result?.snapshot
   return <section className="stock-analysis panel" aria-labelledby="stock-analysis-title">
@@ -76,16 +103,11 @@ export function StockAnalysisPanel({code, capture}: {code: string; capture?: () 
           : <ul className="stock-analysis-sources">
             {analysis.sources.map(source => {
               const note = analysis.theme_notes.find(item => item.theme_id === source.theme_id)
-              const url = source.source_url && /^https?:\/\//i.test(source.source_url) ? source.source_url : null
               return <li key={source.theme_id}>
                 <a className="stock-analysis-link" href={themeUrl(source.theme_id)}>{source.theme_name}</a>
                 {source.is_sample && <span className="badge sample">가상 샘플</span>}
                 <p>{note?.explanation}</p>
-                <details><summary>등록 근거와 출처</summary>
-                  <p>{source.reason}</p>
-                  {url ? <a className="stock-analysis-link" href={url} target="_blank" rel="noreferrer">{source.source_title || '출처 원문'}</a>
-                    : <span className="stock-analysis-meta">{source.source_title || '등록된 원문 없음'}</span>}
-                </details>
+                <AnalysisEvidence source={source}/>
               </li>
             })}
           </ul>}
@@ -101,6 +123,63 @@ export function StockAnalysisPanel({code, capture}: {code: string; capture?: () 
         </details>
       </div>}
       <p className="stock-analysis-meta"><b>확인 범위</b> {analysis.limitation} · {analysis.model}</p>
+    </div>}
+  </section>
+}
+
+type ThemeComparison = {
+  model: string
+  common_ground: string
+  differences: string
+  notes: {stock_code: string; explanation: string}[]
+  sources: (Evidence & {stock_code: string; stock_name: string})[]
+}
+
+export function ThemeComparisonPanel({themeId, stocks}: {themeId: number; stocks: {code: string; name: string}[]}) {
+  const [codes, setCodes] = useState(() => stocks.slice(0, 2).map(stock => stock.code))
+  const {result, error, loading, run, reset} = useAnalysisRequest<ThemeComparison>()
+
+  function toggle(code: string) {
+    reset()
+    setCodes(previous => previous.includes(code) ? previous.filter(item => item !== code) : [...previous, code])
+  }
+
+  return <section className="stock-analysis panel theme-comparison" aria-labelledby="theme-comparison-title">
+    <div className="stock-analysis-heading">
+      <h2 id="theme-comparison-title">AI 테마 종목 비교</h2>
+      <button type="button" className="secondary" disabled={loading || codes.length < 2}
+        onClick={() => void run(signal => postAnalysis('themes/' + themeId + '/comparison', {stock_codes:codes}, signal))}>
+        선택 종목 비교
+      </button>
+    </div>
+    <fieldset className="theme-comparison-options" disabled={loading}>
+      <legend>비교할 종목 선택 (2~4개)</legend>
+      <div>
+        {stocks.map(stock => <label key={stock.code}>
+          <input type="checkbox" checked={codes.includes(stock.code)} onChange={() => toggle(stock.code)}
+            disabled={codes.length >= 4 && !codes.includes(stock.code)}/>
+          {stock.name}
+        </label>)}
+      </div>
+    </fieldset>
+    <p className="stock-analysis-meta">선택한 종목의 등록 근거를 설정된 AI 서비스에 보냅니다.</p>
+    <div className="stock-analysis-status" role="status">{loading ? '공통점과 차이점을 정리하고 있습니다…' : result ? '비교가 완료되었습니다.' : ''}</div>
+    {error && <p role="alert">{error}</p>}
+    {result && <div className="stock-analysis-result">
+      <div><h3>공통점</h3><p>{result.common_ground}</p></div>
+      <div><h3>차이점</h3><p>{result.differences}</p></div>
+      <div>
+        <h3>종목별 연결 이유</h3>
+        <ul className="stock-analysis-sources">
+          {result.sources.map(source => <li key={source.stock_code}>
+            <a className="stock-analysis-link" href={stockUrl(source.stock_code)}>{source.stock_name}</a>
+            {source.is_sample && <span className="badge sample">가상 샘플</span>}
+            <p>{result.notes.find(note => note.stock_code === source.stock_code)?.explanation}</p>
+            <AnalysisEvidence source={source}/>
+          </li>)}
+        </ul>
+      </div>
+      <p className="stock-analysis-meta">등록 근거 기준 · {result.model}</p>
     </div>}
   </section>
 }

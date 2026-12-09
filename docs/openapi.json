@@ -502,6 +502,58 @@
         }
       }
     },
+    "/api/analysis/themes/{theme_id}/comparison": {
+      "post": {
+        "tags": [
+          "AI 분석"
+        ],
+        "summary": "Compare Theme",
+        "operationId": "compare_theme_api_analysis_themes__theme_id__comparison_post",
+        "parameters": [
+          {
+            "name": "theme_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Theme Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ComparisonInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThemeComparison"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "tags": [
@@ -887,6 +939,89 @@
           "close_change_pct"
         ],
         "title": "ChartStats"
+      },
+      "ComparisonInput": {
+        "properties": {
+          "stock_codes": {
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Z0-9]{6}$"
+            },
+            "type": "array",
+            "maxItems": 4,
+            "minItems": 2,
+            "title": "Stock Codes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "stock_codes"
+        ],
+        "title": "ComparisonInput"
+      },
+      "ComparisonNote": {
+        "properties": {
+          "stock_code": {
+            "type": "string",
+            "title": "Stock Code"
+          },
+          "explanation": {
+            "type": "string",
+            "title": "Explanation"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "stock_code",
+          "explanation"
+        ],
+        "title": "ComparisonNote"
+      },
+      "ComparisonSource": {
+        "properties": {
+          "stock_code": {
+            "type": "string",
+            "title": "Stock Code"
+          },
+          "stock_name": {
+            "type": "string",
+            "title": "Stock Name"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "source_title": {
+            "type": "string",
+            "title": "Source Title"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url"
+          },
+          "is_sample": {
+            "type": "boolean",
+            "title": "Is Sample"
+          }
+        },
+        "type": "object",
+        "required": [
+          "stock_code",
+          "stock_name",
+          "reason",
+          "source_title",
+          "source_url",
+          "is_sample"
+        ],
+        "title": "ComparisonSource"
       },
       "DailySeries": {
         "properties": {
@@ -1468,6 +1603,46 @@
           "market"
         ],
         "title": "StockWrite"
+      },
+      "ThemeComparison": {
+        "properties": {
+          "common_ground": {
+            "type": "string",
+            "title": "Common Ground"
+          },
+          "differences": {
+            "type": "string",
+            "title": "Differences"
+          },
+          "notes": {
+            "items": {
+              "$ref": "#/components/schemas/ComparisonNote"
+            },
+            "type": "array",
+            "title": "Notes"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/ComparisonSource"
+            },
+            "type": "array",
+            "title": "Sources"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "common_ground",
+          "differences",
+          "notes",
+          "model",
+          "sources"
+        ],
+        "title": "ThemeComparison"
       },
       "ThemeList": {
         "properties": {

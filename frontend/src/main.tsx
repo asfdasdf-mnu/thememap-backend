@@ -7,7 +7,7 @@ import type { Evidence, StockDetail, Theme, ThemeDetail, ThemePage } from './api
 import { Admin } from './admin'
 import { findFeaturedStock, Market } from './market'
 import { chartUrl, routes, stockUrl, themeUrl } from './routes'
-import { StockAnalysisPanel } from './stock-analysis'
+import { StockAnalysisPanel, ThemeComparisonPanel } from './stock-analysis'
 import './style.css'
 
 const number = new Intl.NumberFormat('ko-KR')
@@ -72,6 +72,7 @@ function ThemeView({ id }: { id: string }) {
   const { data, error, retry } = useData<ThemeDetail>('/api/themes/' + id + '/stocks')
   return <><Back/>{error ? <Failure {...{error, retry}}/> : !data ? <Status>테마를 불러오는 중입니다…</Status> : <>
     <div className="detail-head"><span className="icon-tile"><Network size={24}/></span><h1>{data.theme.name}</h1><small>테마 ID {data.theme.id}</small><p>{data.theme.description}</p></div>
+    {data.items.length >= 2 && <ThemeComparisonPanel key={data.theme.id} themeId={data.theme.id} stocks={data.items}/>}
     <div className="section-head"><h2>관련 종목</h2><span className="count-tag">{data.items.length}개 종목</span></div>
     {data.items.length ? <div className="detail-grid">{data.items.map(item => <article className="panel" key={item.code}>
       <a className="entity-link" href={stockUrl(item.code)}><h3>{item.name}</h3><ArrowRight size={18}/></a>

@@ -10,6 +10,7 @@ from app.semiconductor_demo import prepare_demo
 
 
 URL = '/api/analysis/stock'
+COMPARISON_URL = '/api/analysis/themes/1/comparison'
 PNG = ('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lE'
        'QVR42mP8/x8AAwMCAO+/p1sAAAAASUVORK5CYII=')
 
@@ -224,3 +225,41 @@ def test_ollama_setup_failures_return_actionable_status(monkeypatch, tmp_path, u
     mock_provider(monkeypatch, handle)
     with local(app) as client:
         assert client.post(URL, json={'code': '000660'}).status_code == 503
+
+
+def test_theme_comparison_uses_selected_registered_evidence(monkeypatch, app):
+    calls = []
+
+    def handle(request):
+        payload = json.loads(request.content)
+        text, = payload['input'][0]['content']
+        context = json.loads(text['text'])
+        assert context['theme_name'] == '반도체'
+        rows = context['registered_evidence']
+        assert [(row['stock_code'], row['stock_name']) for row in rows] == [
+            ('005930', '삼성전자'), ('000660', 'SK하이닉스'),
+        ]
+        assert all('source_url' not in row for row in rows)
+        calls.append(context)
+        return provider_response({
+            'common_ground': '두 기업은 메모리 반도체 사업을 합니다.',
+            'differences': '삼성전자에는 칩 설계와 위탁생산 사업도 등록되어 있습니다.',
+            'notes': [
+                {'stock_code': '005930', 'explanation': '반도체를 설계하고 생산합니다.'},
+                {'stock_code': '000660' if len(calls) == 1 else '035420', 'explanation': '메모리를 생산합니다.'},
+            ],
+        })
+
+    mock_provider(monkeypatch, handle)
+    with local(app) as client:
+        for invalid in [['005930'], ['005930', '005930'], ['005930', '035420']]:
+            assert client.post(COMPARISON_URL, json={'stock_codes': invalid}).status_code == 422
+        body = {'stock_codes': ['005930', '000660']}
+        assert client.post('/api/analysis/themes/999/comparison', json=body).status_code == 404
+        response = client.post(COMPARISON_URL, json=body)
+        assert response.status_code == 200
+        result = response.json()
+        assert result['common_ground'] == '두 기업은 메모리 반도체 사업을 합니다.'
+        assert result['sources'][1]['source_url'].startswith('https://kind.krx.co.kr/')
+        assert client.post(COMPARISON_URL, json=body).status_code == 502
+    assert len(calls) == 2
