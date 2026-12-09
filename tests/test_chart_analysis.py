@@ -160,14 +160,19 @@ def test_huggingface_uses_qwen_with_the_same_source_checks(monkeypatch, tmp_path
     assert (result['chart_observation'] is not None) == with_chart
 
 
-@pytest.mark.parametrize('with_chart', [False, True])
-def test_ollama_runs_locally_without_api_key(monkeypatch, tmp_path, with_chart):
+@pytest.mark.parametrize(('with_chart', 'offline'), [(False, False), (True, False), (True, True)])
+def test_ollama_runs_locally_without_api_key(monkeypatch, tmp_path, with_chart, offline):
     monkeypatch.delenv('AI_PROVIDER', raising=False)
     monkeypatch.delenv('HF_TOKEN', raising=False)
     monkeypatch.delenv('OPENAI_API_KEY', raising=False)
     config = tmp_path / '.env.ai'
-    config.write_text('AI_PROVIDER=ollama\n', encoding='utf-8')
+    config.write_text('AI_PROVIDER=huggingface\nHF_TOKEN=test-unused\n' if offline
+                      else 'AI_PROVIDER=ollama\n', encoding='utf-8')
     monkeypatch.setattr(chart_analysis, 'AI_ENV_FILE', config)
+    if offline:
+        monkeypatch.setenv('THEMEMAP_OFFLINE_DEMO', '1')
+        monkeypatch.setenv('KIS_APP_KEY', 'test-unused')
+        monkeypatch.setenv('KIS_APP_SECRET', 'test-unused')
     app = create_app(f'sqlite:///{tmp_path / "ollama.db"}')
     prepare_demo(app.state.engine)
 
@@ -195,6 +200,10 @@ def test_ollama_runs_locally_without_api_key(monkeypatch, tmp_path, with_chart):
     if with_chart:
         body['chart'] = {'chart_png': PNG, 'period': '일봉', 'sample': True, 'closes': [1000]}
     with local(app) as client:
+        if offline:
+            assert client.get('/api/market/featured/quotes').json()['status'] == 'disabled'
+            for interval in ['minutes', 'daily']:
+                assert client.get(f'/api/market/000660/{interval}').json()['status'] == 'disabled'
         response = client.post(URL, json=body)
     assert response.status_code == 200
     assert response.json()['model'] == 'qwen3-vl:4b'

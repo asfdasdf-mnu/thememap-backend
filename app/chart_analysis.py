@@ -203,8 +203,9 @@ def request_analysis(provider, key, code, chart, stats, sources):
 
 def analysis_router(sessions):
     router = APIRouter(prefix='/api/analysis', tags=['AI 분석'])
-    config = dotenv_values(AI_ENV_FILE, encoding='utf-8-sig', interpolate=False)
-    provider = (os.getenv('AI_PROVIDER', config.get('AI_PROVIDER')) or 'openai').strip().lower()
+    offline = os.getenv('THEMEMAP_OFFLINE_DEMO') == '1'
+    config = {} if offline else dotenv_values(AI_ENV_FILE, encoding='utf-8-sig', interpolate=False)
+    provider = 'ollama' if offline else (os.getenv('AI_PROVIDER', config.get('AI_PROVIDER')) or 'openai').strip().lower()
     model, key_name = PROVIDERS.get(provider, ('', None))
     key = (os.getenv(key_name, config.get(key_name)) or '').strip() if key_name else ''
     busy = Lock()

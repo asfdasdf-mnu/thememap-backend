@@ -26,6 +26,16 @@
 
 4. 프로젝트 폴더에서 `start-demo.cmd semiconductor`를 실행하고 시연할 두 버튼을 미리 눌러본다. KIS 설정 없이도 예시 차트와 실제 사업보고서 근거를 조합해 멀티모달 시연을 할 수 있다. **예시 차트**라는 화면 표기를 함께 보여준다. [ThemeMap 열기](http://127.0.0.1:8000/explore/)
 
+## 발표 당일 오프라인 실행
+
+발표할 노트북에서 위 준비를 한 번 완료한 뒤 기존 ThemeMap 서버를 `Ctrl+C`로 종료한다. Ollama를 실행해 둔 채 프로젝트 폴더의 명령 프롬프트에서 실행한다.
+
+```bat
+start-demo.cmd offline
+```
+
+준비된 반도체 DB와 프론트 빌드를 사용해 서버를 시작한다. 시세 카드는 예시 데이터를 쓰고 AI 설명은 같은 노트북의 Ollama에서 처리한다. 발표 전에 Wi-Fi를 끈 상태로 한 번 연습한다. DB에 저장된 연결 이유와 출처 제목은 오프라인에서도 보이며, 사업보고서 원문 링크를 열려면 인터넷이 필요하다. 발표에서 원문을 보여줄 경우 PDF 또는 해당 페이지를 미리 준비한다.
+
 ### 호스팅 방식
 
 Hugging Face를 사용하려면 `AI_PROVIDER=huggingface`와 `HF_TOKEN=`을 설정한다. 토큰에는 **Make calls to Inference Providers** 권한이 필요하다. ThemeMap은 **Qwen3-VL-8B-Instruct**를 호출한다. 호스팅 호출에는 Hugging Face 크레딧 또는 사용료가 적용될 수 있다. [토큰 발급](https://huggingface.co/settings/tokens) · [모델](https://huggingface.co/Qwen/Qwen3-VL-8B-Instruct) · [사용료 안내](https://huggingface.co/docs/inference-providers/pricing)

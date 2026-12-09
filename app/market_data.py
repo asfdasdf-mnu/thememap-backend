@@ -214,7 +214,9 @@ def market_router():
     router = APIRouter(prefix='/api/market', tags=['시세'])
     key_name, secret_name = 'KIS_APP_KEY', 'KIS_APP_SECRET'
     values = os.environ
-    if key_name not in values and secret_name not in values:
+    if os.getenv('THEMEMAP_OFFLINE_DEMO') == '1':
+        values = {}
+    elif key_name not in values and secret_name not in values:
         values = dotenv_values(KIS_ENV_FILE, encoding='utf-8-sig', interpolate=False)
     app_key = (values.get(key_name) or '').strip()
     app_secret = (values.get(secret_name) or '').strip()
