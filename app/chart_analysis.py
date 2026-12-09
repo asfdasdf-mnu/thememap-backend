@@ -173,7 +173,7 @@ def request_analysis(provider, key, code, chart, stats, sources, *, ollama_url):
     analysis = request_model(provider, key, instructions, context, ModelAnalysis,
                              chart.chart_png if chart else None, ollama_url=ollama_url)
     if sorted(note.theme_id for note in analysis.theme_notes) != sorted(source.theme_id for source in sources):
-        raise ValueError('Response does not match registered evidence')
+        raise HTTPException(502, 'analysis_source_mismatch')
     if (analysis.chart_observation is not None) != (chart is not None):
         raise ValueError('Response does not match the supplied chart context')
     return analysis
@@ -222,17 +222,17 @@ def request_model(provider, key, instructions, context, output_type, chart_png=N
         response.raise_for_status()
         result = response.json()
     if local_model:
-        if not result['done'] or result.get('done_reason') != 'stop':
-            raise ValueError('Analysis did not complete')
+        if not result['done'] or result.get('done_reason') not in (None, 'stop'):
+            raise HTTPException(502, 'analysis_incomplete')
         output = result['message']['content']
     elif provider == 'huggingface':
         choice = next(iter(result['choices']), None)
         if not choice or choice['finish_reason'] != 'stop':
-            raise ValueError('Analysis did not complete')
+            raise HTTPException(502, 'analysis_incomplete')
         output = choice['message']['content']
     else:
         if result['status'] != 'completed':
-            raise ValueError('Analysis did not complete')
+            raise HTTPException(502, 'analysis_incomplete')
         output = ''.join(
             part['text'] for item in result['output'] if item['type'] == 'message'
             for part in item['content'] if part['type'] == 'output_text'
@@ -272,6 +272,8 @@ def analysis_router(sessions):
             raise HTTPException(429, 'Analysis is already in progress')
         try:
             yield
+        except httpx.TimeoutException:
+            raise HTTPException(504, 'analysis_timeout') from None
         except httpx.ConnectError:
             if provider == 'ollama':
                 raise HTTPException(503, 'Ollama is not running') from None
@@ -279,9 +281,13 @@ def analysis_router(sessions):
         except httpx.HTTPStatusError as error:
             if provider == 'ollama' and error.response.status_code == 404:
                 raise HTTPException(503, 'The Ollama model is not installed') from None
+            if provider == 'ollama':
+                raise HTTPException(502, 'ollama_runtime_error') from None
             raise HTTPException(502, 'Analysis could not be completed') from None
-        except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):
+        except httpx.HTTPError:
             raise HTTPException(502, 'Analysis could not be completed') from None
+        except (ValueError, KeyError, TypeError, AttributeError):
+            raise HTTPException(502, 'analysis_invalid_response') from None
         finally:
             busy.release()
 
@@ -334,7 +340,7 @@ def analysis_router(sessions):
         with analysis_slot():
             result = request_model(provider, key, instructions, context, ComparisonSummary, ollama_url=ollama_url)
             if sorted(note.stock_code for note in result.notes) != sorted(codes):
-                raise ValueError('Response does not match selected stocks')
+                raise HTTPException(502, 'analysis_source_mismatch')
         return ThemeComparison(**result.model_dump(), model=model, sources=sources)
 
     return router

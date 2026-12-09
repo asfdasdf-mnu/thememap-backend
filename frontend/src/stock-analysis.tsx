@@ -21,6 +21,13 @@ type Analysis = {
 }
 
 const money = new Intl.NumberFormat('ko-KR')
+const analysisErrors = new Map([
+  ['analysis_timeout', 'AI 응답 대기 시간이 초과됐습니다. Ollama를 쓰는 경우 모델이 올라온 뒤 다시 시도해 주세요.'],
+  ['analysis_incomplete', '모델이 끝까지 답변을 생성하지 못했습니다. 다시 시도해 주세요.'],
+  ['analysis_invalid_response', '모델이 ThemeMap에서 읽을 수 있는 형식으로 답변하지 못했습니다.'],
+  ['analysis_source_mismatch', '모델이 등록 근거와 일치하지 않는 항목을 반환했습니다. 화면의 등록 근거를 확인해 주세요.'],
+  ['ollama_runtime_error', 'Ollama가 모델 실행 중 오류를 반환했습니다. 명령 창에서 ollama run qwen3-vl:4b로 모델 실행을 확인해 주세요.'],
+])
 
 function useAnalysisRequest<T>() {
   const [result, setResult] = useState<T>()
@@ -46,9 +53,10 @@ function useAnalysisRequest<T>() {
     } catch (failure) {
       if (controller.signal.aborted) return
       const status = failure instanceof HttpError ? failure.status : 0
-      setError(status === 503 ? 'AI 분석을 사용할 수 없습니다. 로컬 모드는 Ollama 실행과 qwen3-vl:4b 설치를 확인하고, 호스팅 모드는 .env.ai의 인증키를 확인해 주세요.'
+      const specific = failure instanceof HttpError && failure.detail ? analysisErrors.get(failure.detail) : undefined
+      setError(specific ?? (status === 503 ? 'AI 분석을 사용할 수 없습니다. 로컬 모드는 Ollama 실행과 qwen3-vl:4b 설치를 확인하고, 호스팅 모드는 .env.ai의 인증키를 확인해 주세요.'
         : status === 429 ? '다른 분석이 진행 중입니다. 완료된 뒤 다시 시도해 주세요.'
-        : 'AI 설명을 가져오지 못했습니다. 잠시 후 다시 시도해 주세요.')
+        : 'AI 설명을 가져오지 못했습니다. 잠시 후 다시 시도해 주세요.'))
     } finally {
       if (inFlight.current === controller) {
         inFlight.current = null

@@ -26,7 +26,7 @@ export type ThemeOverlap = Pick<Theme, 'id' | 'name'> & {
 export type StockDetail = Stock & { themes: (Pick<Theme, 'id' | 'name'> & Evidence)[] }
 
 export class HttpError extends Error {
-  constructor(readonly status: number, message: string) {
+  constructor(readonly status: number, message: string, readonly detail?: string) {
     super(message)
   }
 }
@@ -47,7 +47,9 @@ export async function request<T>(path: string, options?: RequestInit): Promise<T
       422: '입력한 값의 형식이나 필수 항목을 확인해 주세요.',
       503: '서비스를 사용할 수 없습니다. 관리자 기능이라면 서버의 관리자 키 설정을 확인해 주세요.',
     }
-    throw new HttpError(response.status, messages[response.status] ?? '요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.')
+    const body = path.startsWith('/api/analysis/') ? await response.json().catch(() => null) : null
+    const detail = typeof body?.detail === 'string' ? body.detail : undefined
+    throw new HttpError(response.status, messages[response.status] ?? '요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.', detail)
   }
   return response.json() as Promise<T>
 }

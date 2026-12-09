@@ -196,14 +196,17 @@ def test_ollama_runs_locally_without_api_key(monkeypatch, tmp_path, with_chart, 
         assert system['role'] == 'system'
         sources = json.loads(user['content'])['registered_theme_evidence']
         assert user.get('images') == ([PNG.removeprefix(chart_analysis.PNG_PREFIX)] if with_chart else None)
-        return httpx.Response(200, json={'done': True, 'done_reason': 'stop', 'message': {
+        result = {'done': True, 'message': {
             'content': json.dumps({
                 'chart_observation': '예시 차트의 상승 봉을 확인했습니다.' if with_chart else None,
                 'theme_notes': [{'theme_id': source['theme_id'], 'explanation': '메모리를 제조합니다.'}
                                 for source in sources],
                 'limitation': '등록된 사업 근거를 요약했습니다.',
             }),
-        }})
+        }}
+        if with_chart:
+            result['done_reason'] = 'stop'
+        return httpx.Response(200, json=result)
 
     mock_provider(monkeypatch, handle)
     body = {'code': '000660'}
@@ -220,8 +223,15 @@ def test_ollama_runs_locally_without_api_key(monkeypatch, tmp_path, with_chart, 
     assert response.json()['sources'][0]['source_url'].startswith('https://kind.krx.co.kr/')
 
 
-@pytest.mark.parametrize('upstream', ['offline', 'missing_model'])
-def test_ollama_setup_failures_return_actionable_status(monkeypatch, tmp_path, upstream):
+@pytest.mark.parametrize(('upstream', 'status', 'detail'), [
+    ('offline', 503, 'Ollama is not running'),
+    ('missing_model', 503, 'The Ollama model is not installed'),
+    ('timeout', 504, 'analysis_timeout'),
+    ('failed_runtime', 502, 'ollama_runtime_error'),
+    ('truncated', 502, 'analysis_incomplete'),
+    ('bad_format', 502, 'analysis_invalid_response'),
+])
+def test_ollama_failures_return_actionable_status(monkeypatch, tmp_path, upstream, status, detail):
     monkeypatch.setenv('AI_PROVIDER', 'ollama')
     app = create_app(f'sqlite:///{tmp_path / "ollama-setup.db"}')
     prepare_demo(app.state.engine)
@@ -229,11 +239,21 @@ def test_ollama_setup_failures_return_actionable_status(monkeypatch, tmp_path, u
     def handle(request):
         if upstream == 'offline':
             raise httpx.ConnectError('simulated connection failure', request=request)
-        return httpx.Response(404)
+        if upstream == 'timeout':
+            raise httpx.ReadTimeout('simulated timeout', request=request)
+        if upstream == 'missing_model':
+            return httpx.Response(404)
+        if upstream == 'failed_runtime':
+            return httpx.Response(500, json={'error': 'private runner detail'})
+        if upstream == 'truncated':
+            return httpx.Response(200, json={'done': True, 'done_reason': 'length'})
+        return httpx.Response(200, json={'done': True, 'done_reason': 'stop', 'message': {'content': 'not JSON'}})
 
     mock_provider(monkeypatch, handle)
     with local(app) as client:
-        assert client.post(URL, json={'code': '000660'}).status_code == 503
+        response = client.post(URL, json={'code': '000660'})
+        assert response.status_code == status
+        assert response.json()['detail'] == detail
 
 
 def test_theme_comparison_uses_selected_registered_evidence(monkeypatch, app):
