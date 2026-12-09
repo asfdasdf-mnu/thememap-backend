@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 import httpx
 from dotenv import dotenv_values
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import select
 
 from .market_data import PILOT_CODES
@@ -189,8 +189,9 @@ def request_model(provider, key, instructions, context, output_type, chart_png=N
             message['images'] = [chart_png.removeprefix(PNG_PREFIX)]
         url = ollama_url
         payload = {
-            'model': model, 'stream': False, 'format': schema['schema'],
-            'messages': [{'role': 'system', 'content': instructions}, message],
+            'model': model, 'stream': False, 'think': False, 'format': schema['schema'],
+            'messages': [{'role': 'system', 'content': instructions
+                          + ' 각 설명을 짧게 쓰고 JSON 객체 하나만 출력한다.'}, message],
             'options': {'temperature': 0, 'num_predict': 1200},
         }
     elif provider == 'huggingface':
@@ -223,9 +224,16 @@ def request_model(provider, key, instructions, context, output_type, chart_png=N
         response.raise_for_status()
         result = response.json()
     if local_model:
-        if not result['done'] or result.get('done_reason') not in (None, 'stop'):
+        reason = result.get('done_reason')
+        if not result.get('done') or reason not in (None, 'stop', 'length'):
             raise HTTPException(502, 'analysis_incomplete')
-        output = result['message']['content']
+        output = (result.get('message') or {}).get('content')
+        try:
+            return output_type.model_validate_json(output)
+        except ValidationError:
+            if reason == 'length':
+                raise HTTPException(502, 'analysis_incomplete') from None
+            raise
     elif provider == 'huggingface':
         choice = next(iter(result['choices']), None)
         if not choice or choice['finish_reason'] != 'stop':

@@ -197,6 +197,7 @@ def test_ollama_runs_locally_without_api_key(monkeypatch, tmp_path, with_chart, 
         data = json.loads(request.content)
         assert data['model'] == expected_model
         assert data['stream'] is False
+        assert data['think'] is False
         assert 'theme_notes' in data['format']['properties']
         system, user = data['messages']
         assert system['role'] == 'system'
@@ -211,7 +212,7 @@ def test_ollama_runs_locally_without_api_key(monkeypatch, tmp_path, with_chart, 
             }),
         }}
         if with_chart:
-            result['done_reason'] = 'stop'
+            result['done_reason'] = 'length' if expected_model == 'qwen3-vl:2b' else 'stop'
         return httpx.Response(200, json=result)
 
     mock_provider(monkeypatch, handle)
@@ -252,7 +253,8 @@ def test_ollama_failures_return_actionable_status(monkeypatch, tmp_path, upstrea
         if upstream == 'failed_runtime':
             return httpx.Response(500, json={'error': 'private runner detail'})
         if upstream == 'truncated':
-            return httpx.Response(200, json={'done': True, 'done_reason': 'length'})
+            return httpx.Response(200, json={'done': True, 'done_reason': 'length',
+                                             'message': {'content': '{"theme_notes": ['}})
         return httpx.Response(200, json={'done': True, 'done_reason': 'stop', 'message': {'content': 'not JSON'}})
 
     mock_provider(monkeypatch, handle)
