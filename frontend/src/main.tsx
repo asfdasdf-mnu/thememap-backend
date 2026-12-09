@@ -68,17 +68,58 @@ function Source({ item }: { item: Evidence }) {
   </div>
 }
 
+const evidenceFilters = [
+  {value: 'all', label: '전체'},
+  {value: 'real', label: '실제 근거'},
+  {value: 'sample', label: '가상 샘플'},
+] as const
+const normalizeSearch = (text: string) => text.normalize('NFKC').toLowerCase().trim()
+
+function ThemeStocks({items}: {items: ThemeDetail['items']}) {
+  const [search, setSearch] = useState('')
+  const [evidence, setEvidence] = useState<typeof evidenceFilters[number]['value']>('all')
+  const terms = normalizeSearch(search).split(/\s+/).filter(Boolean)
+  const visible = items.filter(item => {
+    if (evidence === 'real' && item.is_sample || evidence === 'sample' && !item.is_sample) return false
+    const searchable = normalizeSearch([item.name, item.code, item.reason, item.source_title].join(' '))
+    return terms.every(term => searchable.includes(term))
+  })
+
+  return <section aria-labelledby="theme-stock-title">
+    <div className="section-head">
+      <h2 id="theme-stock-title">관련 종목</h2>
+      <span className="count-tag" role="status">
+        {visible.length === items.length ? number.format(items.length) : number.format(visible.length) + ' / ' + number.format(items.length)}개 종목
+      </span>
+    </div>
+    {items.length > 0 && <div className="theme-stock-filters">
+      <label className="market-search">
+        <Search size={17} aria-hidden="true"/>
+        <input type="search" aria-label="종목명, 코드, 연결 근거 또는 출처 검색" placeholder="종목명, 코드, 근거 또는 출처"
+          value={search} onChange={event => setSearch(event.target.value)} maxLength={100}/>
+      </label>
+      <div className="segmented" role="group" aria-label="근거 유형">
+        {evidenceFilters.map(filter => <button key={filter.value} type="button" className="secondary"
+          aria-pressed={evidence === filter.value} onClick={() => setEvidence(filter.value)}>{filter.label}</button>)}
+      </div>
+    </div>}
+    {visible.length > 0 ? <div className="detail-grid">{visible.map(item => <article className="panel" key={item.code}>
+      <a className="entity-link" href={stockUrl(item.code)}><h3>{item.name}</h3><ArrowRight size={18}/></a>
+      <small>{item.code} · {item.market}</small><Source item={item}/>
+      <ChartLink code={item.code} name={item.name}/>
+    </article>)}</div> : items.length > 0 ? <div className="status theme-stock-empty">
+      <p>선택한 조건과 일치하는 종목이 없습니다.</p>
+      <button type="button" className="secondary" onClick={() => {setSearch('');setEvidence('all')}}>필터 초기화</button>
+    </div> : <Status>등록된 관련 종목이 없습니다.</Status>}
+  </section>
+}
+
 function ThemeView({ id }: { id: string }) {
   const { data, error, retry } = useData<ThemeDetail>('/api/themes/' + id + '/stocks')
   return <><Back/>{error ? <Failure {...{error, retry}}/> : !data ? <Status>테마를 불러오는 중입니다…</Status> : <>
     <div className="detail-head"><span className="icon-tile"><Network size={24}/></span><h1>{data.theme.name}</h1><small>테마 ID {data.theme.id}</small><p>{data.theme.description}</p></div>
+    <ThemeStocks key={data.theme.id} items={data.items}/>
     {data.items.length >= 2 && <ThemeComparisonPanel key={data.theme.id} themeId={data.theme.id} stocks={data.items}/>}
-    <div className="section-head"><h2>관련 종목</h2><span className="count-tag">{data.items.length}개 종목</span></div>
-    {data.items.length ? <div className="detail-grid">{data.items.map(item => <article className="panel" key={item.code}>
-      <a className="entity-link" href={stockUrl(item.code)}><h3>{item.name}</h3><ArrowRight size={18}/></a>
-      <small>{item.code} · {item.market}</small><Source item={item}/>
-      <ChartLink code={item.code} name={item.name}/>
-    </article>)}</div> : <Status>등록된 관련 종목이 없습니다.</Status>}
   </>}</>
 }
 

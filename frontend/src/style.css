@@ -125,7 +125,12 @@ footer{border-top:1px solid var(--line);color:var(--muted)}
 .stock-analysis details{margin-top:4px;font-size:.875rem}
 .stock-analysis summary{cursor:pointer;color:var(--green)}
 .stock-analysis img{display:block;max-width:100%;height:auto;margin-top:6px;border:1px solid var(--line);border-radius:8px}
-.theme-comparison{margin:0 0 20px}
+.theme-comparison{margin:20px 0 0}
+.theme-stock-filters{display:flex;align-items:center;flex-wrap:wrap;gap:10px 14px;margin-bottom:14px}
+.theme-stock-filters .market-search{flex:1 1 240px}
+.theme-stock-filters .market-search input{flex:1;width:100%;font-size:.875rem}
+.theme-stock-filters .segmented,.theme-stock-empty{flex-wrap:wrap}
+.theme-stock-empty .secondary{flex:none}
 .theme-comparison-options{border:0;padding:0;margin:12px 0 0;min-inline-size:0}
 .theme-comparison-options legend{font-size:.875rem;margin-bottom:4px}
 .theme-comparison-options div{display:flex;flex-wrap:wrap;gap:4px 14px;max-height:9rem;overflow-y:auto}
