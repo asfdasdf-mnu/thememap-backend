@@ -8,6 +8,7 @@ __pycache__/
 .env.*
 !.env.kis.example
 !.env.ai.example
+!.env.opendart.example
 .local/
 
 frontend/node_modules/

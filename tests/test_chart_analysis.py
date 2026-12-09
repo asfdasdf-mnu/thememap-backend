@@ -4,7 +4,7 @@ import httpx
 from fastapi.testclient import TestClient
 import pytest
 
-from app import chart_analysis
+from app import chart_analysis, filings
 from app.main import create_app
 from app.semiconductor_demo import prepare_demo
 
@@ -76,6 +76,61 @@ def test_analysis_sends_chart_and_registered_evidence_then_resolves_source(monke
     assert data['stats']['last_close'] == 77000
     assert data['theme_notes'][0]['explanation'] == '칩을 설계하고 생산합니다.'
     assert data['sources'][0]['source_url'].startswith('https://images.samsung.com/')
+
+
+def test_analysis_includes_recent_filing_dates_and_server_supplied_links(monkeypatch, tmp_path):
+    from datetime import datetime
+
+    class FixedClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 12, 10, 10, tzinfo=filings.KST)
+
+    monkeypatch.setenv('AI_PROVIDER', 'openai')
+    monkeypatch.setenv('OPENAI_API_KEY', 'test-only-key')
+    monkeypatch.setenv('OPENDART_API_KEY', 'test-dart-key')
+    monkeypatch.setattr(filings, 'datetime', FixedClock)
+    app = create_app(f'sqlite:///{tmp_path / "recent.db"}')
+    prepare_demo(app.state.engine)
+    dart_calls = []
+
+    def handle(request):
+        if request.url.host == 'opendart.fss.or.kr':
+            dart_calls.append(request.url.path)
+            assert request.url.params['corp_code'] == '00164779'
+            assert request.url.params['end_de'] == '20261210'
+            assert request.url.params['bgn_de'] == '20260912'
+            assert request.url.params['crtfc_key'] == 'test-dart-key'
+            def row(receipt, day, title):
+                return dict(corp_code='00164779', rcept_no=receipt, rcept_dt=day, report_nm=title)
+            return httpx.Response(200, json={'status': '000', 'list': [
+                row('20261116000100', '20261116', '분기보고서'),
+                row('20261208000300', '20261208', '주요사항보고서'),
+                row('20261208000300', '20261208', '중복'),
+                row('20260831000500', '20260831', '조회 기간 이전'),
+                row('not-a-receipt', '20261209', '잘못된 접수번호'),
+            ]})
+        payload = json.loads(request.content)
+        context = json.loads(payload['input'][0]['content'][0]['text'])
+        assert context['recent_filing_metadata'] == [
+            {'title': '주요사항보고서', 'filed_on': '2026-12-08'},
+            {'title': '분기보고서', 'filed_on': '2026-11-16'},
+        ]
+        return provider_response({
+            'chart_observation': None, 'limitation': '최근 공시는 제목과 날짜 범위입니다.',
+            'theme_notes': [{'theme_id': theme['theme_id'], 'explanation': '메모리 사업 근거'}
+                            for theme in context['registered_theme_evidence']],
+        })
+
+    mock_provider(monkeypatch, handle)
+    with local(app) as client:
+        for _ in range(2):
+            response = client.post(URL, json={'code': '000660'})
+            assert response.status_code == 200
+            recent = response.json()['filings']
+            assert recent['status'] == 'ready'
+            assert recent['items'][0]['url'] == 'https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261208000300'
+    assert dart_calls == ['/api/list.json']
 
 
 def test_text_mode_rejects_model_invented_source_and_does_not_send_image(monkeypatch, app):

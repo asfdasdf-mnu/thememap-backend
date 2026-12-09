@@ -1362,6 +1362,74 @@
         ],
         "title": "FeaturedQuotes"
       },
+      "Filing": {
+        "properties": {
+          "receipt": {
+            "type": "string",
+            "title": "Receipt"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "filed_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Filed On"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "receipt",
+          "title",
+          "filed_on",
+          "url"
+        ],
+        "title": "Filing"
+      },
+      "FilingResult": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "disabled",
+              "unsupported",
+              "unavailable",
+              "empty",
+              "ready"
+            ],
+            "title": "Status"
+          },
+          "checked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked At"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Filing"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "FilingResult"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -1631,6 +1699,9 @@
               }
             ],
             "title": "Fallback Reason"
+          },
+          "filings": {
+            "$ref": "#/components/schemas/FilingResult"
           }
         },
         "additionalProperties": false,
@@ -1641,7 +1712,8 @@
           "limitation",
           "model",
           "stats",
-          "sources"
+          "sources",
+          "filings"
         ],
         "title": "StockAnalysis"
       },

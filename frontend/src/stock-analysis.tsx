@@ -19,9 +19,19 @@ type Analysis = {
   stats: {candle_count: number; first_close: number; last_close: number; close_change_pct: number} | null
   sources: (Evidence & {theme_id: number; theme_name: string})[]
   fallback_reason?: 'incomplete' | null
+  filings?: {
+    status: 'disabled' | 'unsupported' | 'unavailable' | 'empty' | 'ready'
+    items: {receipt: string; title: string; filed_on: string; url: string}[]
+  }
 }
 
 const money = new Intl.NumberFormat('ko-KR')
+const filingMessages = {
+  disabled: '공시 조회를 사용하려면 OpenDART 설정과 실행 모드를 확인해 주세요.',
+  unsupported: '이 종목의 OpenDART 회사 고유번호를 아직 연결하지 않았습니다.',
+  unavailable: 'OpenDART에서 공시를 가져오지 못했습니다.',
+  empty: '최근 90일 동안 조회된 공시가 없습니다.',
+}
 const analysisErrors = new Map([
   ['analysis_timeout', 'AI 응답 대기 시간이 초과됐습니다. Ollama를 쓰는 경우 qwen3-vl:2b 모델을 설치해 더 가벼운 모델로 다시 시도할 수 있습니다.'],
   ['analysis_incomplete', '모델 답변이 중간에 끊겼습니다. 다시 분석하거나 화면의 등록 근거를 확인해 주세요.'],
@@ -126,6 +136,17 @@ export function StockAnalysisPanel({code, capture}: {code: string; capture?: () 
             })}
           </ul>}
       </div>
+      {analysis.filings && <div>
+        <h4>최근 공시 · OpenDART</h4>
+        {analysis.filings.status === 'ready'
+          ? <ul className="stock-analysis-sources">
+            {analysis.filings.items.map(filing => <li key={filing.receipt}>
+              <time className="stock-analysis-meta" dateTime={filing.filed_on}>{filing.filed_on}</time>
+              {' '}<a className="stock-analysis-link" href={filing.url} target="_blank" rel="noreferrer">{filing.title}</a>
+            </li>)}
+          </ul>
+          : <p className="stock-analysis-meta">{filingMessages[analysis.filings.status]}</p>}
+      </div>}
       {snapshot && analysis.stats && <div>
         <h4>{snapshot.sample ? '예시 차트 관찰' : '차트 관찰'} · {snapshot.period}</h4>
         <p>{analysis.chart_observation}</p>
