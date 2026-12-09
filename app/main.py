@@ -15,7 +15,7 @@ from .market_data import market_router
 from .migrate import require_current
 from .database import make_engine, session_factory
 from .models import Stock, Theme, ThemeStock
-from .schemas import StockDetail, StockOut, ThemeList, ThemeOverlap, ThemeStocks
+from .schemas import StockCatalog, StockDetail, StockOut, ThemeList, ThemeOverlap, ThemeStocks
 
 FRONTEND_DIST = FilePath(__file__).resolve().parent.parent / 'frontend' / 'dist'
 
@@ -149,9 +149,7 @@ def create_app(database_url=None):
             item['shared_stocks'].append(dict(code=code, name=stock_name, is_sample=is_sample))
         return list(result.values())
 
-    @app.get('/api/stocks', response_model=list[StockOut], tags=['종목'])
-    def search_stocks(session: DB, q: Annotated[str, Query(max_length=100)] = '',
-                      limit: Annotated[int, Query(ge=1, le=30)] = 10):
+    def stock_search(q):
         query = q.strip()
         statement = select(Stock)
         if query:
@@ -159,7 +157,28 @@ def create_app(database_url=None):
                 Stock.name.icontains(query, autoescape=True) |
                 Stock.code.contains(query.upper(), autoescape=True)
             )
-        return session.scalars(statement.order_by(Stock.name, Stock.code).limit(limit)).all()
+        return statement
+
+    @app.get('/api/stocks', response_model=list[StockOut], tags=['종목'])
+    def search_stocks(session: DB, q: Annotated[str, Query(max_length=100)] = '',
+                      limit: Annotated[int, Query(ge=1, le=30)] = 10):
+        return session.scalars(stock_search(q).order_by(Stock.name, Stock.code).limit(limit)).all()
+
+    @app.get('/api/stocks/catalog', response_model=StockCatalog, tags=['종목'])
+    def stock_catalog(session: DB, q: Annotated[str, Query(max_length=100)] = '',
+                      market: Annotated[str, Query(max_length=20)] = '',
+                      limit: Annotated[int, Query(ge=1, le=100)] = 25,
+                      offset: Annotated[int, Query(ge=0, le=100_000)] = 0):
+        statement = stock_search(q)
+        if market.strip():
+            statement = statement.where(Stock.market == market.strip().upper())
+        total = session.scalar(select(func.count()).select_from(statement.subquery()))
+        theme_count = (select(func.count()).select_from(ThemeStock)
+                       .where(ThemeStock.stock_code == Stock.code).scalar_subquery())
+        page = statement.add_columns(theme_count).order_by(Stock.name, Stock.code).limit(limit).offset(offset)
+        items = [dict(code=stock.code, name=stock.name, market=stock.market, description=stock.description,
+                      theme_count=count) for stock, count in session.execute(page)]
+        return dict(items=items, total=total, limit=limit, offset=offset)
 
     @app.get('/api/stocks/{code}', response_model=StockDetail, tags=['종목'])
     def stock_detail(session: DB, code: Annotated[str, Path(pattern=r'^[0-9A-Z]{6}$')]):

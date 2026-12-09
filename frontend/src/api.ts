@@ -17,6 +17,7 @@ export interface Evidence {
   is_sample: boolean
 }
 export type ThemePage = { items: Theme[]; total: number; offset: number; limit: number }
+export type StockCatalogPage = { items: (Stock & {theme_count: number})[]; total: number; offset: number; limit: number }
 export type ThemeDetail = { theme: Theme; items: (Stock & Evidence)[] }
 export type ThemeOverlap = Pick<Theme, 'id' | 'name'> & {
   shared_count: number

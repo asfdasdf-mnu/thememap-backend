@@ -3,7 +3,7 @@ import type { FormEvent, ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ArrowDownRight, ArrowLeft, ArrowRight, Braces, ChevronRight, CircleAlert, ExternalLink, Layers, Network, Search, Shield, Tag } from 'lucide-react'
 import { useData } from './api'
-import type { Evidence, StockDetail, Theme, ThemeDetail, ThemeOverlap, ThemePage } from './api'
+import type { Evidence, StockCatalogPage, StockDetail, Theme, ThemeDetail, ThemeOverlap, ThemePage } from './api'
 import { Admin } from './admin'
 import { findFeaturedStock, Market } from './market'
 import { chartUrl, routes, stockUrl, themeUrl } from './routes'
@@ -156,6 +156,71 @@ function StockView({ code }: { code: string }) {
     {data.themes.length > 0 && <StockAnalysisPanel key={data.code} code={data.code}/>}
   </>}</>
 }
+
+const catalogMarkets = ['KOSPI', 'KOSDAQ', 'KONEX', 'DEMO']
+const catalogPageSize = 25
+
+function catalogUrl(q: string, market: string, page = 1) {
+  const params = new URLSearchParams()
+  if (q) params.set('q', q)
+  if (market) params.set('market', market)
+  if (page > 1) params.set('page', String(page))
+  return params.size ? routes.catalog + '?' + params : routes.catalog
+}
+
+function StockCatalog({search}: {search: string}) {
+  const params = new URLSearchParams(search)
+  const q = (params.get('q') ?? '').slice(0, 100).trim()
+  const requestedMarket = params.get('market') ?? ''
+  const market = catalogMarkets.includes(requestedMarket) ? requestedMarket : ''
+  const page = Math.min(4001, Math.max(1, Math.trunc(Number(params.get('page'))) || 1))
+  const offset = (page - 1) * catalogPageSize
+  const {data, error, retry} = useData<StockCatalogPage>('/api/stocks/catalog?' + new URLSearchParams({
+    q, market, limit: String(catalogPageSize), offset: String(offset),
+  }))
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const input = new FormData(event.currentTarget)
+    window.location.hash = catalogUrl(String(input.get('q') ?? '').trim(), String(input.get('market') ?? ''))
+  }
+
+  return <section aria-labelledby="stock-catalog-title">
+    <div className="detail-head"><h1 id="stock-catalog-title">전체 종목</h1><p>등록된 종목을 찾고 연결 테마를 확인하세요.</p></div>
+    <form className="catalog-controls" role="search" onSubmit={submit} key={JSON.stringify([q, market])}>
+      <label className="market-search">
+        <Search size={17} aria-hidden="true"/>
+        <input name="q" type="search" aria-label="종목명 또는 코드" placeholder="종목명 또는 코드" defaultValue={q} maxLength={100}/>
+      </label>
+      <select name="market" className="secondary" aria-label="시장" defaultValue={market}>
+        <option value="">전체 시장</option>
+        {catalogMarkets.map(value => <option key={value} value={value}>{value === 'DEMO' ? '가상 샘플' : value}</option>)}
+      </select>
+      <button className="primary" type="submit">검색</button>
+    </form>
+    {data && <p className="theme-result-count" role="status">총 {number.format(data.total)}개 종목</p>}
+    {error ? <Failure {...{error, retry}}/> : !data ? <Status>종목을 불러오는 중입니다…</Status>
+      : data.items.length === 0 ? <Status>{data.total > 0
+        ? <><span>이 페이지에는 종목이 없습니다.</span><a className="secondary" href={catalogUrl(q, market)}>첫 페이지</a></>
+        : '검색 조건과 일치하는 종목이 없습니다.'}</Status>
+      : <>
+        <table className="catalog-table" aria-label="종목 검색 결과">
+          <thead><tr><th scope="col">종목</th><th scope="col">시장</th><th scope="col">연결 테마</th></tr></thead>
+          <tbody>{data.items.map(stock => <tr key={stock.code}>
+            <td><a href={stockUrl(stock.code)}>{stock.name}<small>{stock.code}</small></a></td>
+            <td>{stock.market === 'DEMO' ? '가상 샘플' : stock.market}</td>
+            <td>{number.format(stock.theme_count)}개</td>
+          </tr>)}</tbody>
+        </table>
+        {data.total > data.limit && <div className="pagination" aria-label="종목 목록 페이지">
+          {page > 1 && <a className="secondary" href={catalogUrl(q, market, page - 1)}>이전</a>}
+          <span>{number.format(page)} / {number.format(Math.ceil(data.total / data.limit))}</span>
+          {offset + data.limit < data.total && <a className="secondary" href={catalogUrl(q, market, page + 1)}>다음</a>}
+        </div>}
+      </>}
+  </section>
+}
+
 function ChartLink({ code, name }: { code: string; name: string }) {
   return findFeaturedStock(code) ? <a className="secondary detail-chart-link" href={chartUrl(code)} aria-label={name + ' 차트 보기'}>차트 보기</a> : null
 }
@@ -177,6 +242,7 @@ function App() {
   const stock = path.match(/^#\/stocks\/([A-Z0-9]{6})$/)
   const chart = path.match(/^#\/chart\/([A-Z0-9]{6})$/)
   const chartCode = findFeaturedStock(chart?.[1])?.code
+  const catalog = path === routes.catalog || path.startsWith(routes.catalog + '?')
   function selectChart(code: string) {
     const next = chartUrl(code)
     window.history.replaceState(window.history.state, '', next)
@@ -187,12 +253,14 @@ function App() {
     <header><div className="frame topbar">
       <a className="brand" href={routes.home}><span><Network size={22}/></span>ThemeMap</a>
       <nav aria-label="주 메뉴">
-        <a href={routes.home} aria-current={path !== routes.admin ? 'page' : undefined}><Layers size={16}/> 테마 탐색</a>
+        <a href={routes.home} aria-current={path !== routes.admin && !catalog ? 'page' : undefined}><Layers size={16}/> 테마 탐색</a>
+        <a href={routes.catalog} aria-current={catalog ? 'page' : undefined}><Search size={16}/> 전체 종목</a>
         <a href={routes.admin} aria-current={path === routes.admin ? 'page' : undefined}><Shield size={16}/> 관리자</a>
       </nav>
     </div></header>
     <main className="frame" id="main" tabIndex={-1}>
       {path === routes.home || chartCode ? <Explore chartCode={chartCode} focusOnRoute={focusOnRoute} onSelectChart={selectChart}/>
+        : catalog ? <StockCatalog search={path.slice(routes.catalog.length)}/>
         : path === routes.admin ? <Admin/> : theme ? <ThemeView id={theme[1]}/> : stock ? <StockView code={stock[1]}/>
         : <><Back/><Status>{chart ? '이 종목의 차트는 제공되지 않습니다.' : '페이지를 찾을 수 없습니다.'}</Status></>}
     </main>

@@ -31,6 +31,7 @@ npm --prefix frontend run build
 - Ollama와 모델을 다른 Windows PC로 함께 옮기려면 [이동식 AI 묶음 안내](docs/PORTABLE-AI.md)를 따릅니다.
 - 대표 종목 네 개의 실제 사업 근거를 보려면 Windows 명령 프롬프트에서 `start-demo.cmd semiconductor`를 실행합니다. 별도 SQLite DB에 **반도체**·**AI 반도체**·**전기차**·**클라우드** 테마를 준비합니다. 연결 근거와 출처 링크는 KIS 키 없이도 볼 수 있습니다. [테마 데이터 안내](docs/REAL-DATA-PILOT.md#thememap-프론트에서-시연)
 - 로컬 검색 범위를 넓히려면 KRX KIND 상장법인 목록을 시연 DB에 일괄 등록할 수 있습니다. [상장 종목 등록 안내](docs/DATA-SOURCES.md#상장-종목-검색-목록-일괄-등록)
+- 상단의 **전체 종목**에서 종목명·코드와 시장으로 목록을 검색하고, 연결 테마 수를 확인할 수 있습니다.
 - 관리자 화면을 쓰려면 서버를 시작하기 전에 `ADMIN_API_KEY`를 설정합니다. 화면에는 같은 키를 입력합니다. 테마 상세에서 테마 ID를 확인할 수 있습니다.
 - 개발 중에는 백엔드를 8000번에서 실행한 뒤 `npm --prefix frontend run dev`로 Vite를 시작하고 `http://localhost:5173/explore/`를 엽니다.
 - 실제 종목을 조회하려면 [실데이터 검증 안내](docs/REAL-DATA-PILOT.md)에 따라 준비한 별도 DB를 `DATABASE_URL`로 지정해 서버를 실행합니다.

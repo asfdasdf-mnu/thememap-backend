@@ -32,6 +32,17 @@ def test_catalog_preview_then_addition_preserves_existing_evidence(tmp_path):
         assert client.get('/api/stocks/005930').json() == original
         assert client.get('/api/stocks/000270').json()['themes'] == []
         assert client.get('/api/stocks', params={'q': '0068y0'}).json()[0]['market'] == 'KOSDAQ'
+        catalog = client.get('/api/stocks/catalog', params={'market': 'kospi', 'q': '00', 'limit': 1}).json()
+        assert (catalog['total'], catalog['limit'], catalog['offset']) == (4, 1, 0)
+        assert catalog['items'][0]['code'] == '000660'
+        assert catalog['items'][0]['theme_count'] == 2
+        second = client.get('/api/stocks/catalog', params={'market': 'KOSPI', 'q': '00', 'limit': 1, 'offset': 1}).json()
+        assert second['items'][0]['code'] == '000270'
+        assert second['items'][0]['theme_count'] == 0
+        kosdaq = client.get('/api/stocks/catalog', params={'market': 'KOSDAQ', 'q': '0068y0'}).json()
+        assert [item['code'] for item in kosdaq['items']] == ['0068Y0']
+        assert client.get('/api/stocks/catalog', params={'q': '%'}).json()['total'] == 0
+        assert client.get('/api/stocks/catalog', params={'limit': 101}).status_code == 422
 
 
 def test_kind_parser_rejects_wrong_market_and_invalid_table():

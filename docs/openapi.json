@@ -790,6 +790,85 @@
         }
       }
     },
+    "/api/stocks/catalog": {
+      "get": {
+        "tags": [
+          "종목"
+        ],
+        "summary": "Stock Catalog",
+        "operationId": "stock_catalog_api_stocks_catalog_get",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "default": "",
+              "title": "Q"
+            }
+          },
+          {
+            "name": "market",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 20,
+              "default": "",
+              "title": "Market"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 25,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100000,
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockCatalog"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/stocks/{code}": {
       "get": {
         "tags": [
@@ -904,6 +983,39 @@
           "is_sample"
         ],
         "title": "AnalysisSource"
+      },
+      "CatalogStock": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "market": {
+            "type": "string",
+            "title": "Market"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "theme_count": {
+            "type": "integer",
+            "title": "Theme Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "name",
+          "market",
+          "description",
+          "theme_count"
+        ],
+        "title": "CatalogStock"
       },
       "ChartInput": {
         "properties": {
@@ -1520,6 +1632,37 @@
           "sources"
         ],
         "title": "StockAnalysis"
+      },
+      "StockCatalog": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogStock"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "StockCatalog"
       },
       "StockCreate": {
         "properties": {

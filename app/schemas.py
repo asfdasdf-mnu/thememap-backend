@@ -53,6 +53,15 @@ class StockOut(BaseModel):
     market: str
     description: str
 
+class CatalogStock(StockOut):
+    theme_count: int
+
+class StockCatalog(BaseModel):
+    items: list[CatalogStock]
+    total: int
+    limit: int
+    offset: int
+
 class RelatedStock(StockOut, Evidence):
     pass
 
