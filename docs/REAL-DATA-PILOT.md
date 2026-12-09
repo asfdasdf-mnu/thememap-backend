@@ -57,3 +57,24 @@ set DATABASE_URL=sqlite:///./.local/reviewed-pilot-new.db
 서버 실행 후 http://127.0.0.1:8000/docs 에서 조회한다. 현재 클라우드 작업 환경의 파일이나 실행 프로세스가 노트북으로 자동 복사되는 것은 아니다.
 
 검증에 사용한 CSV SHA-256: `378099d6e681c37df0db22bc2e38e37d0cb6d9b52b7acb89a32e1eae872861fb`. 원본 CSV와 API 응답, 검증 DB는 `.local/`에만 보관한다.
+
+## ThemeMap 프론트에서 시연
+
+위에서 확인한 사업보고서의 근거를 [대표 종목 시연 CSV](../examples/semiconductor-demo.csv)에 직접 요약했다. 반도체는 기업의 반도체 사업 전반을, AI 반도체는 AI 연산용 고대역폭 메모리(HBM) 사업을 근거로 분류한다. 삼성전자 보고서에서는 HBM 판매 확대와 AI용 HBM4 공급 계획을, SK하이닉스 보고서에서는 AI용 HBM3E 양산 및 납품과 HBM4 개발을 확인했다. [삼성전자 사업보고서 해당 페이지](https://images.samsung.com/kdp/ir/business-report/2025_4Q_Interim_Business_Report_vF_kr.pdf#page=72) · [SK하이닉스 사업보고서 II.6](https://kind.krx.co.kr/external/2026/03/17/000735/20260317002879/11011.htm)
+
+시연 DB에는 두 가지 사업 테마를 더 등록했다. **현대차는 전기차** 테마에 연결했으며, 아이오닉 5 공식 제품 소개의 전기차 주행·충전 정보를 근거로 삼았다. **NAVER는 클라우드** 테마에 연결했으며, NAVER가 계열사로 소개하는 네이버클라우드의 컴퓨팅 서비스를 근거로 삼았다. [현대자동차 제품 소개](https://www.hyundai.com/kr/ko/e/vehicles/ioniq5/intro) · [NAVER 계열사 안내](https://www.navercorp.com/) · [네이버 클라우드 플랫폼](https://www.ncloud.com/)
+
+실행 중인 ThemeMap을 종료한 뒤 Windows 명령 프롬프트에서 저장소 루트로 이동해 실행한다. 기존 반도체 시연 DB를 같은 명령으로 다시 준비하면 새 테마와 연결이 추가된다.
+
+```bat
+start-demo.cmd semiconductor
+```
+
+이 실행 방법은 `.local/semiconductor-demo.db`를 별도로 준비한다. 같은 명령으로 다시 시작하면 동일한 종목과 연결을 중복 입력하지 않는다. macOS/Linux에서는 저장소 루트에서 프론트를 빌드한 뒤 가상환경에서 다음 명령을 실행한다.
+
+```sh
+python -m app.semiconductor_demo
+DATABASE_URL=sqlite:///./.local/semiconductor-demo.db python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+[ThemeMap 화면](http://127.0.0.1:8000/explore/)에서 삼성전자 또는 SK하이닉스를 선택하고 차트 아래의 **반도체** 또는 **종목 상세 및 근거**를 연다. 연결 테마와 근거 확인에는 KIS 인증이 필요 없으며, KIS 미설정 시 가격과 차트는 예시 데이터로 표시된다. 일반 `start-demo.cmd`로 실행하면 기존 가상 샘플 시연을 사용할 수 있다.

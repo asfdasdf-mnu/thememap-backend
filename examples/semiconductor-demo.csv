@@ -1,0 +1,7 @@
+theme_id,stock_code,stock_name,market,stock_description,reason,source_title,source_url,is_sample
+1,005930,삼성전자,KOSPI,전자제품과 반도체 사업을 운영하는 기업,2025년 사업보고서에서 DS 부문의 메모리 반도체·칩 설계·위탁생산 사업을 확인해 반도체 테마에 연결했습니다.,삼성전자 2025년 사업보고서 · I.1 회사의 개요,https://images.samsung.com/kdp/ir/business-report/2025_4Q_Interim_Business_Report_vF_kr.pdf#page=8,false
+1,000660,SK하이닉스,KOSPI,메모리 반도체를 개발하고 생산하는 기업,2025년 사업보고서에서 DRAM과 NAND 플래시가 주력 제품임을 확인해 반도체 테마에 연결했습니다.,SK하이닉스 2025년 사업보고서 · II.1 사업의 개요,https://kind.krx.co.kr/external/2026/03/17/000735/20260317002879/11011.htm,false
+4,005930,삼성전자,KOSPI,전자제품과 반도체 사업을 운영하는 기업,2025년 사업보고서에서 4분기 HBM 판매 확대와 AI용 GPU·ASIC을 겨냥한 HBM4 공급 계획을 확인했습니다. AI 연산에 쓰이는 고대역폭 메모리 사업을 근거로 연결했습니다.,삼성전자 2025년 사업보고서 · II.7 기타 참고사항,https://images.samsung.com/kdp/ir/business-report/2025_4Q_Interim_Business_Report_vF_kr.pdf#page=72,false
+4,000660,SK하이닉스,KOSPI,메모리 반도체를 개발하고 생산하는 기업,2025년 사업보고서의 연구개발 실적에서 AI용 메모리 HBM3E의 양산·납품과 HBM4 개발을 확인했습니다. AI 연산을 지원하는 메모리 제품을 근거로 연결했습니다.,SK하이닉스 2025년 사업보고서 · II.6 주요계약 및 연구개발활동,https://kind.krx.co.kr/external/2026/03/17/000735/20260317002879/11011.htm,false
+5,005380,현대차,KOSPI,승용차와 상용차를 개발하고 생산하는 자동차 기업,현대자동차 공식 제품 페이지가 아이오닉 5를 전기차로 소개하고 주행 및 충전 정보를 제공합니다. 실제 배터리 전기차 제품을 근거로 연결했습니다.,현대자동차 · 아이오닉 5 공식 제품 소개,https://www.hyundai.com/kr/ko/e/vehicles/ioniq5/intro,false
+6,035420,NAVER,KOSPI,검색과 디지털 서비스를 운영하는 인터넷 기업,NAVER 그룹의 네이버클라우드가 클라우드 플랫폼에서 서버와 고성능 컴퓨팅 자원을 제공합니다. 계열사를 통한 클라우드 인프라 제공을 근거로 연결했습니다.,네이버 클라우드 플랫폼 · 서비스 안내,https://www.ncloud.com/,false

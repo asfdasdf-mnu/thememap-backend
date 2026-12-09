@@ -5,4 +5,11 @@ __pycache__/
 *.db
 *.db-*
 .env
+.env.*
+!.env.kis.example
+!.env.ai.example
+!.env.opendart.example
 .local/
+
+frontend/node_modules/
+frontend/dist/

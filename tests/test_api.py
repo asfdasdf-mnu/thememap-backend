@@ -37,6 +37,17 @@ def test_many_to_many_and_evidence(client):
         assert any(s['code'] == '900001' for s in data['items'])
         assert data['theme']['stock_count'] == len(data['items'])
 
+def test_related_themes_include_shared_stocks_and_sample_flag(client):
+    response = client.get('/api/themes/1/related')
+    assert response.status_code == 200
+    assert response.json() == [{
+        'id': 2, 'name': '인공지능', 'shared_count': 1,
+        'shared_stocks': [{'code': '900001', 'name': '샘플반도체', 'is_sample': True}],
+    }]
+    assert client.get('/api/themes/3/related').json() == []
+    assert client.get('/api/themes/999/related').status_code == 404
+    assert client.get('/api/themes/0/related').status_code == 422
+
 @pytest.mark.parametrize('path', ['/api/themes/999/stocks', '/api/stocks/000000'])
 def test_not_found(client, path):
     assert client.get(path).status_code == 404
@@ -79,3 +90,17 @@ def test_cors(client):
     denied = client.get('/api/themes', headers={'Origin': 'https://untrusted.example'})
     assert allowed.headers['access-control-allow-origin'] == 'http://localhost:5173'
     assert 'access-control-allow-origin' not in denied.headers
+
+
+def test_stock_search_matches_name_and_code(client):
+    def search(query, limit=10):
+        response = client.get('/api/stocks', params={'q': query, 'limit': limit})
+        assert response.status_code == 200
+        return response.json()
+
+    assert [item['code'] for item in search(' 반도체 ')] == ['900001']
+    assert [item['name'] for item in search('900002')] == ['샘플클라우드']
+    assert search('%') == []
+    assert search('없는종목') == []
+    assert len(search('900', limit=2)) == 2
+    assert client.get('/api/stocks', params={'limit': 31}).status_code == 422

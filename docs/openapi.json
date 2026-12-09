@@ -344,6 +344,216 @@
         }
       }
     },
+    "/api/market/featured/quotes": {
+      "get": {
+        "tags": [
+          "시세"
+        ],
+        "summary": "Featured Quotes",
+        "operationId": "featured_quotes_api_market_featured_quotes_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeaturedQuotes"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/market/{code}/minutes": {
+      "get": {
+        "tags": [
+          "시세"
+        ],
+        "summary": "Minutes",
+        "operationId": "minutes_api_market__code__minutes_get",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "005930",
+                "000660",
+                "005380",
+                "035420"
+              ],
+              "type": "string",
+              "title": "Code"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MinuteSeries"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/market/{code}/daily": {
+      "get": {
+        "tags": [
+          "시세"
+        ],
+        "summary": "Daily",
+        "operationId": "daily_api_market__code__daily_get",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "005930",
+                "000660",
+                "005380",
+                "035420"
+              ],
+              "type": "string",
+              "title": "Code"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DailySeries"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/analysis/stock": {
+      "post": {
+        "tags": [
+          "AI 분석"
+        ],
+        "summary": "Analyze Stock",
+        "operationId": "analyze_stock_api_analysis_stock_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnalysisInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockAnalysis"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/analysis/themes/{theme_id}/comparison": {
+      "post": {
+        "tags": [
+          "AI 분석"
+        ],
+        "summary": "Compare Theme",
+        "operationId": "compare_theme_api_analysis_themes__theme_id__comparison_post",
+        "parameters": [
+          {
+            "name": "theme_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Theme Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ComparisonInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThemeComparison"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "tags": [
@@ -473,6 +683,192 @@
         }
       }
     },
+    "/api/themes/{theme_id}/related": {
+      "get": {
+        "tags": [
+          "테마"
+        ],
+        "summary": "Related Themes",
+        "operationId": "related_themes_api_themes__theme_id__related_get",
+        "parameters": [
+          {
+            "name": "theme_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "title": "Theme Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ThemeOverlap"
+                  },
+                  "title": "Response Related Themes Api Themes  Theme Id  Related Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/stocks": {
+      "get": {
+        "tags": [
+          "종목"
+        ],
+        "summary": "Search Stocks",
+        "operationId": "search_stocks_api_stocks_get",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "default": "",
+              "title": "Q"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 30,
+              "minimum": 1,
+              "default": 10,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StockOut"
+                  },
+                  "title": "Response Search Stocks Api Stocks Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/stocks/catalog": {
+      "get": {
+        "tags": [
+          "종목"
+        ],
+        "summary": "Stock Catalog",
+        "operationId": "stock_catalog_api_stocks_catalog_get",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "default": "",
+              "title": "Q"
+            }
+          },
+          {
+            "name": "market",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 20,
+              "default": "",
+              "title": "Market"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 25,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100000,
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockCatalog"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/stocks/{code}": {
       "get": {
         "tags": [
@@ -519,6 +915,312 @@
   },
   "components": {
     "schemas": {
+      "AnalysisInput": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[A-Z0-9]{6}$",
+            "title": "Code"
+          },
+          "chart": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChartInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "title": "AnalysisInput"
+      },
+      "AnalysisSource": {
+        "properties": {
+          "theme_id": {
+            "type": "integer",
+            "title": "Theme Id"
+          },
+          "theme_name": {
+            "type": "string",
+            "title": "Theme Name"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "source_title": {
+            "type": "string",
+            "title": "Source Title"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url"
+          },
+          "is_sample": {
+            "type": "boolean",
+            "title": "Is Sample"
+          }
+        },
+        "type": "object",
+        "required": [
+          "theme_id",
+          "theme_name",
+          "reason",
+          "source_title",
+          "source_url",
+          "is_sample"
+        ],
+        "title": "AnalysisSource"
+      },
+      "CatalogStock": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "market": {
+            "type": "string",
+            "title": "Market"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "theme_count": {
+            "type": "integer",
+            "title": "Theme Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "name",
+          "market",
+          "description",
+          "theme_count"
+        ],
+        "title": "CatalogStock"
+      },
+      "ChartInput": {
+        "properties": {
+          "period": {
+            "type": "string",
+            "enum": [
+              "1분",
+              "5분",
+              "일봉"
+            ],
+            "title": "Period"
+          },
+          "sample": {
+            "type": "boolean",
+            "title": "Sample"
+          },
+          "chart_png": {
+            "type": "string",
+            "maxLength": 560000,
+            "minLength": 60,
+            "title": "Chart Png"
+          },
+          "closes": {
+            "items": {
+              "type": "integer",
+              "maximum": 1000000000.0,
+              "exclusiveMinimum": 0.0
+            },
+            "type": "array",
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Closes"
+          },
+          "last_candle_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Candle At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "period",
+          "sample",
+          "chart_png",
+          "closes"
+        ],
+        "title": "ChartInput"
+      },
+      "ChartStats": {
+        "properties": {
+          "candle_count": {
+            "type": "integer",
+            "title": "Candle Count"
+          },
+          "first_close": {
+            "type": "integer",
+            "title": "First Close"
+          },
+          "last_close": {
+            "type": "integer",
+            "title": "Last Close"
+          },
+          "close_change_pct": {
+            "type": "number",
+            "title": "Close Change Pct"
+          }
+        },
+        "type": "object",
+        "required": [
+          "candle_count",
+          "first_close",
+          "last_close",
+          "close_change_pct"
+        ],
+        "title": "ChartStats"
+      },
+      "ComparisonInput": {
+        "properties": {
+          "stock_codes": {
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Z0-9]{6}$"
+            },
+            "type": "array",
+            "maxItems": 4,
+            "minItems": 2,
+            "title": "Stock Codes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "stock_codes"
+        ],
+        "title": "ComparisonInput"
+      },
+      "ComparisonNote": {
+        "properties": {
+          "stock_code": {
+            "type": "string",
+            "title": "Stock Code"
+          },
+          "explanation": {
+            "type": "string",
+            "title": "Explanation"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "stock_code",
+          "explanation"
+        ],
+        "title": "ComparisonNote"
+      },
+      "ComparisonSource": {
+        "properties": {
+          "stock_code": {
+            "type": "string",
+            "title": "Stock Code"
+          },
+          "stock_name": {
+            "type": "string",
+            "title": "Stock Name"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "source_title": {
+            "type": "string",
+            "title": "Source Title"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url"
+          },
+          "is_sample": {
+            "type": "boolean",
+            "title": "Is Sample"
+          }
+        },
+        "type": "object",
+        "required": [
+          "stock_code",
+          "stock_name",
+          "reason",
+          "source_title",
+          "source_url",
+          "is_sample"
+        ],
+        "title": "ComparisonSource"
+      },
+      "DailySeries": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "disabled",
+              "empty",
+              "ready"
+            ],
+            "title": "Status"
+          },
+          "candles": {
+            "items": {
+              "$ref": "#/components/schemas/MinuteCandle"
+            },
+            "type": "array",
+            "title": "Candles"
+          },
+          "fetched_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fetched At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "candles"
+        ],
+        "title": "DailySeries",
+        "description": "Daily candles use the same shape, with timestamps at midnight KST."
+      },
       "Evidence": {
         "properties": {
           "reason": {
@@ -596,6 +1298,138 @@
         ],
         "title": "EvidenceWrite"
       },
+      "FeaturedQuote": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "005930",
+              "000660",
+              "005380",
+              "035420"
+            ],
+            "title": "Code"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "stale",
+              "unavailable"
+            ],
+            "title": "Status"
+          },
+          "quote": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StockQuote"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "status"
+        ],
+        "title": "FeaturedQuote"
+      },
+      "FeaturedQuotes": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "disabled",
+              "ready"
+            ],
+            "title": "Status"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FeaturedQuote"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "items"
+        ],
+        "title": "FeaturedQuotes"
+      },
+      "Filing": {
+        "properties": {
+          "receipt": {
+            "type": "string",
+            "title": "Receipt"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "filed_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Filed On"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "receipt",
+          "title",
+          "filed_on",
+          "url"
+        ],
+        "title": "Filing"
+      },
+      "FilingResult": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "disabled",
+              "unsupported",
+              "unavailable",
+              "empty",
+              "ready"
+            ],
+            "title": "Status"
+          },
+          "checked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked At"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Filing"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "FilingResult"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -608,6 +1442,83 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "MinuteCandle": {
+        "properties": {
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Timestamp"
+          },
+          "open": {
+            "type": "integer",
+            "title": "Open"
+          },
+          "high": {
+            "type": "integer",
+            "title": "High"
+          },
+          "low": {
+            "type": "integer",
+            "title": "Low"
+          },
+          "close": {
+            "type": "integer",
+            "title": "Close"
+          },
+          "volume": {
+            "type": "integer",
+            "title": "Volume"
+          }
+        },
+        "type": "object",
+        "required": [
+          "timestamp",
+          "open",
+          "high",
+          "low",
+          "close",
+          "volume"
+        ],
+        "title": "MinuteCandle"
+      },
+      "MinuteSeries": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "disabled",
+              "empty",
+              "ready"
+            ],
+            "title": "Status"
+          },
+          "candles": {
+            "items": {
+              "$ref": "#/components/schemas/MinuteCandle"
+            },
+            "type": "array",
+            "title": "Candles"
+          },
+          "fetched_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fetched At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "candles"
+        ],
+        "title": "MinuteSeries"
       },
       "RelatedStock": {
         "properties": {
@@ -709,6 +1620,134 @@
         ],
         "title": "RelatedTheme"
       },
+      "SharedStock": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "is_sample": {
+            "type": "boolean",
+            "title": "Is Sample"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "name",
+          "is_sample"
+        ],
+        "title": "SharedStock"
+      },
+      "StockAnalysis": {
+        "properties": {
+          "chart_observation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chart Observation"
+          },
+          "theme_notes": {
+            "items": {
+              "$ref": "#/components/schemas/ThemeNote"
+            },
+            "type": "array",
+            "title": "Theme Notes"
+          },
+          "limitation": {
+            "type": "string",
+            "title": "Limitation"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "stats": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChartStats"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/AnalysisSource"
+            },
+            "type": "array",
+            "title": "Sources"
+          },
+          "fallback_reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "incomplete"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fallback Reason"
+          },
+          "filings": {
+            "$ref": "#/components/schemas/FilingResult"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "chart_observation",
+          "theme_notes",
+          "limitation",
+          "model",
+          "stats",
+          "sources",
+          "filings"
+        ],
+        "title": "StockAnalysis"
+      },
+      "StockCatalog": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogStock"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "StockCatalog"
+      },
       "StockCreate": {
         "properties": {
           "name": {
@@ -808,6 +1847,31 @@
         ],
         "title": "StockOut"
       },
+      "StockQuote": {
+        "properties": {
+          "price": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Price"
+          },
+          "change_pct": {
+            "type": "number",
+            "title": "Change Pct"
+          },
+          "fetched_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Fetched At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "price",
+          "change_pct",
+          "fetched_at"
+        ],
+        "title": "StockQuote"
+      },
       "StockWrite": {
         "properties": {
           "name": {
@@ -836,6 +1900,46 @@
           "market"
         ],
         "title": "StockWrite"
+      },
+      "ThemeComparison": {
+        "properties": {
+          "common_ground": {
+            "type": "string",
+            "title": "Common Ground"
+          },
+          "differences": {
+            "type": "string",
+            "title": "Differences"
+          },
+          "notes": {
+            "items": {
+              "$ref": "#/components/schemas/ComparisonNote"
+            },
+            "type": "array",
+            "title": "Notes"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/ComparisonSource"
+            },
+            "type": "array",
+            "title": "Sources"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "common_ground",
+          "differences",
+          "notes",
+          "model",
+          "sources"
+        ],
+        "title": "ThemeComparison"
       },
       "ThemeList": {
         "properties": {
@@ -868,6 +1972,25 @@
         ],
         "title": "ThemeList"
       },
+      "ThemeNote": {
+        "properties": {
+          "theme_id": {
+            "type": "integer",
+            "title": "Theme Id"
+          },
+          "explanation": {
+            "type": "string",
+            "title": "Explanation"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "theme_id",
+          "explanation"
+        ],
+        "title": "ThemeNote"
+      },
       "ThemeOut": {
         "properties": {
           "id": {
@@ -895,6 +2018,37 @@
           "stock_count"
         ],
         "title": "ThemeOut"
+      },
+      "ThemeOverlap": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "shared_count": {
+            "type": "integer",
+            "title": "Shared Count"
+          },
+          "shared_stocks": {
+            "items": {
+              "$ref": "#/components/schemas/SharedStock"
+            },
+            "type": "array",
+            "title": "Shared Stocks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "shared_count",
+          "shared_stocks"
+        ],
+        "title": "ThemeOverlap"
       },
       "ThemeStocks": {
         "properties": {

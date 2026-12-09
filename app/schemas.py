@@ -53,6 +53,15 @@ class StockOut(BaseModel):
     market: str
     description: str
 
+class CatalogStock(StockOut):
+    theme_count: int
+
+class StockCatalog(BaseModel):
+    items: list[CatalogStock]
+    total: int
+    limit: int
+    offset: int
+
 class RelatedStock(StockOut, Evidence):
     pass
 
@@ -63,6 +72,17 @@ class RelatedTheme(Evidence):
 class ThemeStocks(BaseModel):
     theme: ThemeOut
     items: list[RelatedStock]
+
+class SharedStock(BaseModel):
+    code: str
+    name: str
+    is_sample: bool
+
+class ThemeOverlap(BaseModel):
+    id: int
+    name: str
+    shared_count: int
+    shared_stocks: list[SharedStock]
 
 class StockDetail(StockOut):
     themes: list[RelatedTheme]
