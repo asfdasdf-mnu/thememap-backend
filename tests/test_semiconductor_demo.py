@@ -24,6 +24,10 @@ def test_existing_demo_gains_ai_semiconductor_links_without_replacing_evidence(t
         assert ai_theme['theme']['name'] == 'AI 반도체'
         assert [stock['code'] for stock in ai_theme['items']] == ['000660', '005930']
         assert all(not stock['is_sample'] and 'HBM' in stock['reason'] for stock in ai_theme['items'])
+        overlap, = client.get('/api/themes/4/related').json()
+        assert (overlap['id'], overlap['shared_count']) == (1, 2)
+        assert [stock['code'] for stock in overlap['shared_stocks']] == ['000660', '005930']
+        assert all(not stock['is_sample'] for stock in overlap['shared_stocks'])
         assert client.get('/api/themes/1/stocks').json()['theme']['description'] == '기존 설명'
         for code in ['000660', '005930']:
             themes = client.get(f'/api/stocks/{code}').json()['themes']

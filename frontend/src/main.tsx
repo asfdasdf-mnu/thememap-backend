@@ -3,7 +3,7 @@ import type { FormEvent, ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ArrowDownRight, ArrowLeft, ArrowRight, Braces, ChevronRight, CircleAlert, ExternalLink, Layers, Network, Search, Shield, Tag } from 'lucide-react'
 import { useData } from './api'
-import type { Evidence, StockDetail, Theme, ThemeDetail, ThemePage } from './api'
+import type { Evidence, StockDetail, Theme, ThemeDetail, ThemeOverlap, ThemePage } from './api'
 import { Admin } from './admin'
 import { findFeaturedStock, Market } from './market'
 import { chartUrl, routes, stockUrl, themeUrl } from './routes'
@@ -114,11 +114,35 @@ function ThemeStocks({items}: {items: ThemeDetail['items']}) {
   </section>
 }
 
+function RelatedThemes({id}: {id: number}) {
+  const {data, error, retry} = useData<ThemeOverlap[]>('/api/themes/' + id + '/related')
+  return <section className="related-themes" aria-labelledby="related-themes-title">
+    <div className="section-head"><div>
+      <h2 id="related-themes-title">관련 테마</h2>
+      <p>공통 종목이 많은 순서로 표시합니다.</p>
+    </div></div>
+    {error ? <Failure {...{error, retry}}/> : !data ? <Status>관련 테마를 불러오는 중입니다…</Status>
+      : data.length === 0 ? <Status>공통 종목이 있는 테마가 없습니다.</Status>
+      : <div className="detail-grid">{data.map(theme => <article className="panel" key={theme.id}>
+        <a className="entity-link" href={themeUrl(theme.id)}><h3>{theme.name}</h3><ArrowRight size={18}/></a>
+        <p className="related-theme-count">공통 종목 {number.format(theme.shared_count)}개</p>
+        <ul className="related-theme-stocks">
+          {theme.shared_stocks.map(stock => <li key={stock.code}>
+            <a className="stock-analysis-link" href={stockUrl(stock.code)}>{stock.name}</a>
+            {stock.is_sample && <span className="badge sample">가상 근거</span>}
+          </li>)}
+          {theme.shared_count > theme.shared_stocks.length && <li>외 {number.format(theme.shared_count - theme.shared_stocks.length)}개</li>}
+        </ul>
+      </article>)}</div>}
+  </section>
+}
+
 function ThemeView({ id }: { id: string }) {
   const { data, error, retry } = useData<ThemeDetail>('/api/themes/' + id + '/stocks')
   return <><Back/>{error ? <Failure {...{error, retry}}/> : !data ? <Status>테마를 불러오는 중입니다…</Status> : <>
     <div className="detail-head"><span className="icon-tile"><Network size={24}/></span><h1>{data.theme.name}</h1><small>테마 ID {data.theme.id}</small><p>{data.theme.description}</p></div>
     <ThemeStocks key={data.theme.id} items={data.items}/>
+    {data.items.length > 0 && <RelatedThemes key={data.theme.id} id={data.theme.id}/>}
     {data.items.length >= 2 && <ThemeComparisonPanel key={data.theme.id} themeId={data.theme.id} stocks={data.items}/>}
   </>}</>
 }

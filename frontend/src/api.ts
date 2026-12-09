@@ -18,6 +18,10 @@ export interface Evidence {
 }
 export type ThemePage = { items: Theme[]; total: number; offset: number; limit: number }
 export type ThemeDetail = { theme: Theme; items: (Stock & Evidence)[] }
+export type ThemeOverlap = Pick<Theme, 'id' | 'name'> & {
+  shared_count: number
+  shared_stocks: {code: string; name: string; is_sample: boolean}[]
+}
 export type StockDetail = Stock & { themes: (Pick<Theme, 'id' | 'name'> & Evidence)[] }
 
 export class HttpError extends Error {

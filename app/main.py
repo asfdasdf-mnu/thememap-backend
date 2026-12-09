@@ -8,14 +8,14 @@ from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 from .admin import admin_router
 from .chart_analysis import analysis_router
 from .market_data import market_router
 from .migrate import require_current
 from .database import make_engine, session_factory
 from .models import Stock, Theme, ThemeStock
-from .schemas import StockDetail, StockOut, ThemeList, ThemeStocks
+from .schemas import StockDetail, StockOut, ThemeList, ThemeOverlap, ThemeStocks
 
 FRONTEND_DIST = FilePath(__file__).resolve().parent.parent / 'frontend' / 'dist'
 
@@ -116,6 +116,38 @@ def create_app(database_url=None):
         rows = session.execute(select(Stock, ThemeStock).join(ThemeStock, Stock.code == ThemeStock.stock_code)
                                .where(ThemeStock.theme_id == theme_id).order_by(Stock.code))
         return dict(theme=theme_summary(session, theme), items=[dict(code=s.code, name=s.name, market=s.market, description=s.description, **evidence(link)) for s, link in rows])
+
+    @app.get('/api/themes/{theme_id}/related', response_model=list[ThemeOverlap], tags=['테마'])
+    def related_themes(session: DB, theme_id: Annotated[int, Path(ge=1)]):
+        if session.get(Theme, theme_id) is None:
+            raise HTTPException(404, 'Theme not found')
+        original = aliased(ThemeStock)
+        matches = (
+            select(ThemeStock.theme_id, ThemeStock.stock_code,
+                   (original.is_sample | ThemeStock.is_sample).label('is_sample'))
+            .join(original, original.stock_code == ThemeStock.stock_code)
+            .where(original.theme_id == theme_id, ThemeStock.theme_id != theme_id)
+            .cte()
+        )
+        shared_count = func.count().label('shared_count')
+        top = (select(matches.c.theme_id, shared_count).group_by(matches.c.theme_id)
+               .order_by(shared_count.desc(), matches.c.theme_id).limit(6).cte())
+        ranked = select(matches, func.row_number().over(
+            partition_by=matches.c.theme_id,
+            order_by=(matches.c.is_sample, matches.c.stock_code),
+        ).label('position')).join(top, top.c.theme_id == matches.c.theme_id).subquery()
+        rows = session.execute(
+            select(Theme.id, Theme.name, top.c.shared_count, Stock.code, Stock.name, ranked.c.is_sample)
+            .select_from(top).join(Theme, Theme.id == top.c.theme_id)
+            .join(ranked, ranked.c.theme_id == top.c.theme_id).join(Stock, Stock.code == ranked.c.stock_code)
+            .where(ranked.c.position <= 4)
+            .order_by(top.c.shared_count.desc(), Theme.id, ranked.c.position)
+        )
+        result = {}
+        for related_id, name, count, code, stock_name, is_sample in rows:
+            item = result.setdefault(related_id, dict(id=related_id, name=name, shared_count=count, shared_stocks=[]))
+            item['shared_stocks'].append(dict(code=code, name=stock_name, is_sample=is_sample))
+        return list(result.values())
 
     @app.get('/api/stocks', response_model=list[StockOut], tags=['종목'])
     def search_stocks(session: DB, q: Annotated[str, Query(max_length=100)] = '',

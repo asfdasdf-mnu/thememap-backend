@@ -683,6 +683,53 @@
         }
       }
     },
+    "/api/themes/{theme_id}/related": {
+      "get": {
+        "tags": [
+          "테마"
+        ],
+        "summary": "Related Themes",
+        "operationId": "related_themes_api_themes__theme_id__related_get",
+        "parameters": [
+          {
+            "name": "theme_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "title": "Theme Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ThemeOverlap"
+                  },
+                  "title": "Response Related Themes Api Themes  Theme Id  Related Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/stocks": {
       "get": {
         "tags": [
@@ -1393,6 +1440,29 @@
         ],
         "title": "RelatedTheme"
       },
+      "SharedStock": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "is_sample": {
+            "type": "boolean",
+            "title": "Is Sample"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "name",
+          "is_sample"
+        ],
+        "title": "SharedStock"
+      },
       "StockAnalysis": {
         "properties": {
           "chart_observation": {
@@ -1721,6 +1791,37 @@
           "stock_count"
         ],
         "title": "ThemeOut"
+      },
+      "ThemeOverlap": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "shared_count": {
+            "type": "integer",
+            "title": "Shared Count"
+          },
+          "shared_stocks": {
+            "items": {
+              "$ref": "#/components/schemas/SharedStock"
+            },
+            "type": "array",
+            "title": "Shared Stocks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "shared_count",
+          "shared_stocks"
+        ],
+        "title": "ThemeOverlap"
       },
       "ThemeStocks": {
         "properties": {
