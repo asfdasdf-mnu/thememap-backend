@@ -18,6 +18,7 @@ type Analysis = {
   limitation: string
   stats: {candle_count: number; first_close: number; last_close: number; close_change_pct: number} | null
   sources: (Evidence & {theme_id: number; theme_name: string})[]
+  fallback_reason?: 'incomplete' | null
 }
 
 const money = new Intl.NumberFormat('ko-KR')
@@ -76,9 +77,9 @@ function postAnalysis<T>(path: string, body: object, signal: AbortSignal) {
   })
 }
 
-function AnalysisEvidence({source}: {source: Evidence}) {
+function AnalysisEvidence({source, open}: {source: Evidence; open?: boolean}) {
   const url = source.source_url && /^https?:\/\//i.test(source.source_url) ? source.source_url : null
-  return <details><summary>등록 근거와 출처</summary>
+  return <details open={open}><summary>등록 근거와 출처</summary>
     <p>{source.reason}</p>
     {url ? <a className="stock-analysis-link" href={url} target="_blank" rel="noreferrer">{source.source_title || '출처 원문'}</a>
       : <span className="stock-analysis-meta">{source.source_title || '등록된 원문 없음'}</span>}
@@ -96,6 +97,7 @@ export function StockAnalysisPanel({code, capture}: {code: string; capture?: () 
   }
   const analysis = result?.analysis
   const snapshot = result?.snapshot
+  const fallback = analysis?.fallback_reason === 'incomplete'
   return <section className="stock-analysis panel" aria-labelledby="stock-analysis-title">
     <div className="stock-analysis-heading">
       <h3 id="stock-analysis-title">AI 테마 설명</h3>
@@ -104,11 +106,13 @@ export function StockAnalysisPanel({code, capture}: {code: string; capture?: () 
       </button>
     </div>
     <p className="stock-analysis-meta">{capture ? '현재 차트 이미지와 등록 근거를 설정된 AI 서비스에 보냅니다.' : '등록된 연결 근거를 설정된 AI 서비스에 보냅니다.'}</p>
-    <div className="stock-analysis-status" role="status">{loading ? 'AI가 연결 근거를 정리하고 있습니다…' : analysis ? '분석이 완료되었습니다.' : ''}</div>
+    <div className="stock-analysis-status" role="status">{loading ? 'AI가 연결 근거를 정리하고 있습니다…'
+      : fallback ? 'AI 답변이 중간에 끊겨 등록 근거를 표시합니다.'
+      : analysis ? '분석이 완료되었습니다.' : ''}</div>
     {error && <p role="alert">{error}</p>}
     {analysis && <div className="stock-analysis-result">
       <div>
-        <h4>테마에 연결된 이유</h4>
+        <h4>{fallback ? '등록된 연결 근거' : '테마에 연결된 이유'}</h4>
         {analysis.sources.length === 0 ? <p>등록된 연결 근거가 없습니다.</p>
           : <ul className="stock-analysis-sources">
             {analysis.sources.map(source => {
@@ -116,8 +120,8 @@ export function StockAnalysisPanel({code, capture}: {code: string; capture?: () 
               return <li key={source.theme_id}>
                 <a className="stock-analysis-link" href={themeUrl(source.theme_id)}>{source.theme_name}</a>
                 {source.is_sample && <span className="badge sample">가상 샘플</span>}
-                <p>{note?.explanation}</p>
-                <AnalysisEvidence source={source}/>
+                {note && <p>{note.explanation}</p>}
+                <AnalysisEvidence source={source} open={fallback || undefined}/>
               </li>
             })}
           </ul>}
@@ -132,7 +136,7 @@ export function StockAnalysisPanel({code, capture}: {code: string; capture?: () 
           <img src={snapshot.chart_png} alt={snapshot.period + ' 분석에 사용한 차트 이미지'}/>
         </details>
       </div>}
-      <p className="stock-analysis-meta"><b>확인 범위</b> {analysis.limitation} · {analysis.model}</p>
+      {!fallback && <p className="stock-analysis-meta"><b>확인 범위</b> {analysis.limitation} · {analysis.model}</p>}
     </div>}
   </section>
 }

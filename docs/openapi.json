@@ -1619,6 +1619,18 @@
             },
             "type": "array",
             "title": "Sources"
+          },
+          "fallback_reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "incomplete"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fallback Reason"
           }
         },
         "additionalProperties": false,

@@ -85,6 +85,7 @@ class StockAnalysis(ModelAnalysis):
     model: str
     stats: ChartStats | None
     sources: list[AnalysisSource]
+    fallback_reason: Literal['incomplete'] | None = None
 
 
 class ComparisonInput(BaseModel):
@@ -180,6 +181,37 @@ def request_analysis(provider, key, code, chart, stats, sources, *, model, ollam
     return analysis
 
 
+def read_ollama_stream(client, url, payload, output_type):
+    chunks = []
+    with client.stream('POST', url, json=payload) as response:
+        response.raise_for_status()
+        for line in response.iter_lines():
+            if not line.strip():
+                continue
+            item = json.loads(line)
+            if item.get('error'):
+                raise HTTPException(502, 'ollama_runtime_error')
+            fragment = (item.get('message') or {}).get('content') or ''
+            chunks.append(fragment)
+            if item.get('done'):
+                reason = item.get('done_reason')
+                if reason not in (None, 'stop', 'length'):
+                    break
+                try:
+                    return output_type.model_validate_json(''.join(chunks))
+                except ValidationError:
+                    if reason == 'length':
+                        break
+                    raise
+            if fragment.rstrip().endswith('}'):
+                try:
+                    return output_type.model_validate_json(''.join(chunks))
+                except ValidationError:
+                    # A nested object may close before the entire answer has arrived.
+                    continue
+    raise HTTPException(502, 'analysis_incomplete')
+
+
 def request_model(provider, key, instructions, context, output_type, chart_png=None, *, model, ollama_url):
     prompt = json.dumps(context, ensure_ascii=False)
     schema = {'name': output_type.__name__, 'strict': True, 'schema': output_type.model_json_schema()}
@@ -187,14 +219,15 @@ def request_model(provider, key, instructions, context, output_type, chart_png=N
         message = {'role': 'user', 'content': prompt}
         if chart_png:
             message['images'] = [chart_png.removeprefix(PNG_PREFIX)]
-        url = ollama_url
         payload = {
-            'model': model, 'stream': False, 'think': False, 'format': schema['schema'],
+            'model': model, 'stream': True, 'think': False, 'format': schema['schema'],
             'messages': [{'role': 'system', 'content': instructions
                           + ' 각 설명을 짧게 쓰고 JSON 객체 하나만 출력한다.'}, message],
             'options': {'temperature': 0, 'num_predict': 1200},
         }
-    elif provider == 'huggingface':
+        with httpx.Client(timeout=180, follow_redirects=False, trust_env=False) as client:
+            return read_ollama_stream(client, ollama_url, payload, output_type)
+    if provider == 'huggingface':
         content = [{'type': 'text', 'text': prompt}]
         if chart_png:
             content.append({'type': 'image_url', 'image_url': {'url': chart_png}})
@@ -216,25 +249,12 @@ def request_model(provider, key, instructions, context, output_type, chart_png=N
             'text': {'format': {'type': 'json_schema', **schema}},
             'max_output_tokens': 1200,
         }
-    local_model = provider == 'ollama'
-    with httpx.Client(timeout=180 if local_model else 35, follow_redirects=False,
-                      trust_env=not local_model) as client:
+    with httpx.Client(timeout=35, follow_redirects=False) as client:
         headers = {'Authorization': f'Bearer {key}'} if key else {}
         response = client.post(url, headers=headers, json=payload)
         response.raise_for_status()
         result = response.json()
-    if local_model:
-        reason = result.get('done_reason')
-        if not result.get('done') or reason not in (None, 'stop', 'length'):
-            raise HTTPException(502, 'analysis_incomplete')
-        output = (result.get('message') or {}).get('content')
-        try:
-            return output_type.model_validate_json(output)
-        except ValidationError:
-            if reason == 'length':
-                raise HTTPException(502, 'analysis_incomplete') from None
-            raise
-    elif provider == 'huggingface':
+    if provider == 'huggingface':
         choice = next(iter(result['choices']), None)
         if not choice or choice['finish_reason'] != 'stop':
             raise HTTPException(502, 'analysis_incomplete')
@@ -319,9 +339,17 @@ def analysis_router(sessions):
         sources = load_sources(sessions, body.code)
         if not sources and not chart:
             raise HTTPException(404, 'No registered theme evidence')
-        with analysis_slot():
-            result = request_analysis(provider, key, body.code, chart, stats, sources,
-                                      model=model, ollama_url=ollama_url)
+        try:
+            with analysis_slot():
+                result = request_analysis(provider, key, body.code, chart, stats, sources,
+                                          model=model, ollama_url=ollama_url)
+        except HTTPException as error:
+            if provider != 'ollama' or error.detail != 'analysis_incomplete' or not sources:
+                raise
+            return StockAnalysis(
+                chart_observation=None, theme_notes=[], limitation='등록된 사업 근거를 표시합니다.',
+                model=model, stats=None, sources=sources, fallback_reason='incomplete',
+            )
         return StockAnalysis(**result.model_dump(), model=model, stats=stats, sources=sources)
 
     @router.post('/themes/{theme_id}/comparison', response_model=ThemeComparison)

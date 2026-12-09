@@ -196,7 +196,7 @@ def test_ollama_runs_locally_without_api_key(monkeypatch, tmp_path, with_chart, 
         assert 'Authorization' not in request.headers
         data = json.loads(request.content)
         assert data['model'] == expected_model
-        assert data['stream'] is False
+        assert data['stream'] is True
         assert data['think'] is False
         assert 'theme_notes' in data['format']['properties']
         system, user = data['messages']
@@ -211,8 +211,15 @@ def test_ollama_runs_locally_without_api_key(monkeypatch, tmp_path, with_chart, 
                 'limitation': '등록된 사업 근거를 요약했습니다.',
             }),
         }}
+        if expected_model == 'qwen3-vl:2b':
+            content = result['message']['content']
+            split = content.index('},') + 1
+            packets = [{'done': False, 'message': {'content': part}}
+                       for part in [content[:split], content[split:]]]
+            # A complete object can be returned before Ollama sends its final event.
+            return httpx.Response(200, text='\n'.join(map(json.dumps, packets)))
         if with_chart:
-            result['done_reason'] = 'length' if expected_model == 'qwen3-vl:2b' else 'stop'
+            result['done_reason'] = 'stop'
         return httpx.Response(200, json=result)
 
     mock_provider(monkeypatch, handle)
@@ -235,7 +242,7 @@ def test_ollama_runs_locally_without_api_key(monkeypatch, tmp_path, with_chart, 
     ('missing_model', 503, 'ollama_model_missing'),
     ('timeout', 504, 'analysis_timeout'),
     ('failed_runtime', 502, 'ollama_runtime_error'),
-    ('truncated', 502, 'analysis_incomplete'),
+    ('truncated', 200, 'incomplete'),
     ('bad_format', 502, 'analysis_invalid_response'),
 ])
 def test_ollama_failures_return_actionable_status(monkeypatch, tmp_path, upstream, status, detail):
@@ -261,7 +268,13 @@ def test_ollama_failures_return_actionable_status(monkeypatch, tmp_path, upstrea
     with local(app) as client:
         response = client.post(URL, json={'code': '000660'})
         assert response.status_code == status
-        assert response.json()['detail'] == detail
+        result = response.json()
+        if upstream == 'truncated':
+            assert result['fallback_reason'] == detail
+            assert result['theme_notes'] == []
+            assert result['sources'][0]['source_url'].startswith('https://kind.krx.co.kr/')
+        else:
+            assert result['detail'] == detail
 
 
 def test_theme_comparison_uses_selected_registered_evidence(monkeypatch, app):
